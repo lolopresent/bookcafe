@@ -1,15 +1,16 @@
 // ☕ 북카페 (bookcafe)
-// Only the buttons are added at start-up. The bookshelf itself is downloaded when it is first opened.
-const VERSION = '1.2.0';
+// Only the buttons are added at start-up. The bookshelf (cafe.js, built from src/) is fetched once everything else is quiet.
+const VERSION = '1.3.0';
 let panel = null;
 let opening = false;
+const shared = { dirty: null };
+const load = () => panel ||= import(`./cafe.js?v=${VERSION}`).catch(e => { panel = null; throw e; });
 
 async function open() {
     if (opening) return;
     opening = true;
     try {
-        panel ||= await import(`./panel.js?v=${VERSION}`);
-        await panel.open(VERSION);
+        await (await load()).open(shared);
     } catch (e) {
         console.error('[bookcafe]', e);
         toastr.error('북카페를 열지 못했어요. 새로고침한 뒤 다시 눌러 주세요.', '북카페');
@@ -45,5 +46,13 @@ function addButtons() {
 addButtons();
 {
     const { eventSource, event_types, eventTypes } = SillyTavern.getContext();
-    eventSource.on((event_types || eventTypes).APP_READY, addButtons);
+    eventSource.on((event_types || eventTypes).APP_READY, () => {
+        addButtons();
+        setTimeout(() => (window.requestIdleCallback || setTimeout)(() => load().catch(() => { /* tried again on opening */ })), 4000);
+    });
+    // Remember hand-made CSS edits that are not saved yet, so changing themes can ask first.
+    const doc = $(document);
+    doc.on('input', '#customCSS', () => { shared.dirty = SillyTavern.getContext().powerUserSettings.theme; });
+    doc.on('click', '#ui-preset-update-button, #ui-preset-save-button', () => { shared.dirty = null; });
+    doc.on('change', '#themes', () => { shared.dirty = null; });
 }

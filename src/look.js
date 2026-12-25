@@ -1,8 +1,7 @@
 // Works out how a theme looks and which themes belong together, without rendering any of them.
-const paints = new WeakMap();
 const clean = s => s.trim().replace(/\s+/g, ' ').replace(/^body(\.[\w-]+)* /, '').replace(/^#chat (?=\.)/, '').replace(/^\.mes (?=\.)/, '').replace(/'/g, '"');
 const WANT = {
-    '#chat': 'chat', '#sheld': 'chat', '#top-bar': 'bar', '#top-settings-holder': 'bar', '#send_form': 'send',
+    '#chat': 'chat', '#sheld': 'chat', '#top-bar': 'bar', '#top-settings-holder': 'bar', 
     '.mes': 'both', '.mes[is_user="true"]': 'user', '.mes[is_user="false"]': 'bot',
     '.mes_text': 'text', '.mes_text q': 'quote', '.mes_text em': 'em', '.mes_text i': 'em',
 };
@@ -11,18 +10,16 @@ export function quick(t) {
     const flat = Number(t.chat_display ?? 0) !== 1;
     return {
         text: t.main_text_color || '#ddd', em: t.italics_text_color || '#aaa', quote: t.quote_text_color || '#e8a87c',
-        bar: t.blur_tint_color || '#222', send: t.blur_tint_color || '#222', chat: t.chat_tint_color || '#181818',
+        bar: t.blur_tint_color || '#222', chat: t.chat_tint_color || '#181818',
         user: flat ? 'transparent' : t.user_mes_blur_tint_color || 'transparent',
         bot: flat ? 'transparent' : t.bot_mes_blur_tint_color || 'transparent',
-        line: t.border_color || '#8884', round: Number(t.avatar_style ?? 0) === 0,
+        line: t.border_color || '#8884',
     };
 }
 
 /** Adds the colours that the theme sets from its Custom CSS. Costs a few ms, so callers do it when idle. */
 export function paint(t) {
-    if (paints.has(t)) return paints.get(t);
     const p = quick(t);
-    paints.set(t, p);
     if (!t.custom_css) return p;
     try {
         const sheet = new CSSStyleSheet();
@@ -52,7 +49,7 @@ export function paint(t) {
             return c || color(b);
         };
         for (const [v, k] of [['--SmartThemeBodyColor', 'text'], ['--SmartThemeEmColor', 'em'], ['--SmartThemeQuoteColor', 'quote'], ['--SmartThemeChatTintColor', 'chat'], ['--SmartThemeBorderColor', 'line']]) p[k] = color(vars[v]) || p[k];
-        p.bar = p.send = color(vars['--SmartThemeBlurTintColor']) || p.bar;
+        p.bar = color(vars['--SmartThemeBlurTintColor']) || p.bar;
         for (const [k, st] of hits) {
             if (k === 'text' || k === 'quote' || k === 'em') { p[k] = color(st.getPropertyValue('color')) || p[k]; continue; }
             const b = back(st);
@@ -180,27 +177,36 @@ const COMMON = new Set(('dark light the my new simple theme themes ui css ver ve
 const words = n => n.normalize('NFC').toLowerCase().replace(/\bv?\d+(\.\d+)*\b/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 export const key = n => words(n).find(w => !COMMON.has(w) && (/[가-힣]/.test(w) ? w.length > 1 : w.length > 2)) || '';
 
-const marks = new WeakMap();
 function fingerprint(t) {
-    if (marks.has(t)) return marks.get(t);
     const css = (t.custom_css || '').replace(/\/\*[\s\S]*?\*\//g, '');
     const set = new Set();
     for (const m of css.matchAll(/([^{}]+)\{/g)) set.add(m[1].trim().replace(/\s+/g, ' '));
-    let sig = null;
-    if (set.size >= 12) {
-        sig = new Uint32Array(48).fill(0xffffffff);
+    if (set.size < 12) return '';
+    const sig = new Uint32Array(24).fill(0xffffffff);
+    {
         for (const s of set) {
             let h = 2166136261;
             for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-            for (let i = 0; i < 48; i++) {
+            for (let i = 0; i < 24; i++) {
                 let x = Math.imul(h ^ (i * 0x9E3779B1), 0x85EBCA6B);
                 x = Math.imul(x ^ (x >>> 13), 0xC2B2AE35); x = (x ^ (x >>> 16)) >>> 0;
                 if (x < sig[i]) sig[i] = x;
             }
         }
     }
-    marks.set(t, sig);
-    return sig;
+    return String.fromCharCode(...sig.map(v => 0x100 + (v & 0x3FFF))); // one letter per number: small to store, quick to compare
+}
+
+/** Everything the shelves keep about a theme. */
+export function study(t) {
+    const p = paint(t);
+    return [[p.text, p.em, p.quote, p.bar, p.chat, p.user, p.bot, p.line], fingerprint(t)];
+}
+const BLANK = { text: '#ddd', em: '#b9a', quote: '#c9a', bar: '#555', chat: '#5b4a44', user: '#6b5a52', bot: '#5b4a44', line: '#777' };
+export function colors(look) {
+    if (!look) return BLANK; // not read yet
+    const [text, em, quote, bar, chat, user, bot, line] = look[0];
+    return { text, em, quote, bar, chat, user, bot, line };
 }
 
 export const breathe = () => new Promise(r => setTimeout(r, 0));
@@ -215,12 +221,12 @@ export async function series(themes) {
     for (const [i, t] of themes.entries()) {
         const k = key(t.name);
         if (k) byKey.has(k) ? join(byKey.get(k), i) : byKey.set(k, i);
-        const s = fingerprint(t);
+        const s = t.look?.[1];
         if (s) {
             for (const [j, o] of sigs) {
                 let eq = 0;
-                for (let n = 0; n < 48; n++) if (s[n] === o[n]) eq++;
-                if (eq >= 31) join(j, i);
+                for (let n = 0; n < 24; n++) if (s[n] === o[n]) eq++;
+                if (eq >= 15) join(j, i);
             }
             sigs.push([i, s]);
         }

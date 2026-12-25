@@ -1,7 +1,12 @@
 // The bookshelf screen. It lives in a shadow root, so a theme's Custom CSS can never break it.
-const V = new URL(import.meta.url).search;
-const [S, L, A] = await Promise.all(['store', 'look', 'art'].map(f => import(`./${f}.js${V}`)));
-const FONT = new URL(`./font/cafe.woff2${V}`, import.meta.url).href;
+import * as S from './store.js';
+import * as L from './look.js';
+import * as A from './art.js';
+import artCss from './art.css';
+import panelCss from './panel.css';
+
+const here = f => new URL(f + new URL(import.meta.url).search, import.meta.url).href;
+const FONT = here('./font/cafe.woff2');
 
 const I = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
@@ -45,43 +50,24 @@ function dress() {
 }
 
 // ---------- one book ----------
-function tint(b, p) {
-    const d = L.dyes(p, S.settings().colors[b.t.name]);
-    A.paintSpine(b.cloth, b.shape, d, b.photo);
-    b.el.style.color = d.title[b.photo ? 'cloth' : A.surface(b.shape.kind)];
-    if (b.photo) b.title.style.background = `rgb(${d.cloth.join()})`;
+function tint(b) {
+    const d = L.dyes(L.colors(b.t.look), S.settings().colors[b.t.name]), st = b.el.style;
+    st.setProperty('--c', `rgb(${d.cloth.join()})`);
+    st.setProperty('--a', `rgb(${d.label.join()})`);
+    st.color = d.title.cloth;
 }
 
 function drawCover(b) {
     const photo = S.settings().photos[b.t.name]?.[0];
-    b.photo = !!photo;
-    b.el.classList.toggle('photo-spine', b.photo);
-    b.el.style.backgroundImage = photo ? `url("${photo}")` : '';
-    b.title.style.background = '';
-    tint(b, L.quick(b.t));
-    if (b.t.custom_css) { waiting.push(b); work(); }
-}
-
-// Colours from Custom CSS are filled in while the browser has nothing else to do.
-const waiting = [];
-let working = false;
-const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(() => f({ timeRemaining: () => 6 }), 30);
-function work() {
-    if (working) return;
-    working = true;
-    idle(function step(d) {
-        do { const b = waiting.shift(); if (b?.el.isConnected) tint(b, L.paint(b.t)); }
-        while (waiting.length && d.timeRemaining() > 5);
-        if (waiting.length) idle(step); else working = false;
-    });
+    b.el.classList.toggle('photo-spine', !!photo);
+    b.el.style.setProperty('--photo', photo ? `url("${photo}")` : 'none');
+    tint(b);
 }
 
 function book({ t, shape }) {
-    const cloth = h('canvas'), title = h('b', {}, t.name);
-    title.style.cssText = `top:${shape.top}px;height:${shape.h * 2 - shape.top - shape.end}px`;
-    const el = h('button.spine', { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name }, cloth, title, h('u'));
-    el.style.width = `${shape.w * 2}px`; el.style.height = `${shape.h * 2}px`;
-    const b = { t, el, shape, cloth, title };
+    const el = h(`button.spine.${shape.kind}`, { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name }, h('b', {}, t.name), h('u'));
+    el.style.width = `${shape.w}px`; el.style.height = `${shape.h}px`;
+    const b = { t, el };
     if (S.settings().fav.includes(t.name)) el.classList.add('fav');
     if (t.name === S.current()) el.classList.add('now');
     if (picking?.has(t.name)) el.classList.add('picked');
@@ -111,20 +97,19 @@ async function arrange() {
     const sorted = [...themes].sort((a, b) => L.sorter.compare(a.name, b.name));
     const pull = list => list.map(n => by.get(n)).filter(Boolean);
     let out;
-    if (s.view === 'series') out = await L.series(sorted);
-    else if (s.view === 'color') {
-        // Reading every theme's CSS takes a moment the first time, so it is done in small bites.
+    if (S.view() === 'series') out = await L.series(sorted);
+    else if (S.view() === 'color') {
         const m = new Map(L.RAINBOW.map(k => [k, []]));
         let t0 = performance.now();
         for (const t of sorted) {
-            const { key } = L.dyes(L.paint(t), s.colors[t.name]);
+            const { key } = L.dyes(L.colors(t.look), s.colors[t.name]);
             m.get(L.family(key)).push([t, key]);
             if (performance.now() - t0 > 8) { await L.breathe(); t0 = performance.now(); }
         }
         const turn = h => (h + 340) % 360; // red comes first
         out = [...m].filter(([, v]) => v.length).map(([title, v]) => ({ title, items: v.sort(([, a], [, b]) => (['흰색', '회색', '검정'].includes(title) ? turn(a.ah) - turn(b.ah) : Math.round((turn(a.h) - turn(b.h)) / 12) || a.l - b.l)).map(([t]) => t) }));
     }
-    else if (s.view === 'mine') {
+    else if (S.view() === 'mine') {
         out = [...s.shelves.map(x => ({ title: x.name, shelf: x, items: pull(x.items) })), { title: '즐겨찾기', items: pull(s.fav) }, { title: '최근에 쓴 테마', items: pull(s.recent) }]
             .filter(g => g.items.length || g.shelf);
     } else {
@@ -140,21 +125,21 @@ async function arrange() {
 
 async function draw(keepScroll = false) {
     const mine = ++job, at = listBox.scrollTop;
-    room.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.settings().view));
+    room.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view()));
     const slow = setTimeout(() => { room.querySelector('h1 small').textContent = '정리하는 중…'; }, 150);
     const next = await arrange();
     clearTimeout(slow);
     if (mine !== job) return;
     groups = next;
     order = [...new Set(groups.flatMap(g => g.items.map(t => t.name)))];
-    books.clear(); waiting.length = 0; watch();
+    books.clear(); watch();
     room.querySelector('h1 small').textContent = `${themes.length}개`;
     hero = h('div.hero', { hidden: !!query });
     shelfCase = h('div.case');
     listBox.replaceChildren(hero, shelfCase);
     drawHero();
-    if (S.settings().view === 'mine' && !query && !S.settings().shelves.length) {
-        shelfCase.append(h('div.note', {}, '마음대로 묶는 책장이에요. 테마를 여러 개 고른 뒤 ‘책장에 넣기’를 누르면 만들어져요.', h('button.main', { onclick: () => { S.settings().view = 'name'; S.save(); draw().then(() => pick(new Set())); } }, '테마 고르기')));
+    if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
+        shelfCase.append(h('div.note', {}, '마음대로 묶는 책장이에요. 테마를 여러 개 고른 뒤 ‘책장에 넣기’를 누르면 만들어져요.', h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Books are packed onto boards by width. A board is filled only while it is near the screen.
@@ -163,11 +148,11 @@ async function draw(keepScroll = false) {
     const board = () => { row = { things: [] }; left = room_; rows.push(row); };
     const put = (thing, w) => { if (!row || left < w) { if (row) row.left = left; board(); } row.things.push(thing); left -= w; };
     for (const g of groups) {
-        if (g.shelf || S.settings().view === 'mine') { if (row) row.left = left; row = null; }
+        if (g.shelf || S.view() === 'mine') { if (row) row.left = left; row = null; }
         // A divider never stands alone at the end of a board.
         if (row && left < A.CARD + 52 && g.items.length) { row.left = left; row = null; }
         put({ g }, A.CARD);
-        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
+        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w); }
     }
     if (row) row.left = left;
     const parts = document.createDocumentFragment();
@@ -245,7 +230,7 @@ function toggleFav(name) {
 
 // ---------- choosing a theme ----------
 async function guard() {
-    if (unsavedOk || !await S.hasUnsaved()) return true;
+    if (unsavedOk || !S.hasUnsaved()) return true;
     const a = await ask('저장 안 한 변경이 있어요', `지금 쓰는 ‘${S.current()}’ 테마에서 바꾼 색이나 CSS가 저장되지 않았어요. 그냥 바꾸면 사라져요.`, [['그만두기', 0], ['저장 안 하고 바꾸기', 1], ['저장하고 바꾸기', 2, true]]);
     if (!a) return false;
     if (a === 2) { try { await S.saveCurrent(); } catch { say('저장하지 못해서 테마를 바꾸지 않았어요.', 'error'); return false; } }
@@ -268,8 +253,8 @@ function change(name) {
 async function choose(name) {
     if (!await guard()) return;
     undoTo ??= S.current();
-    change(name);
-    peek(name);
+    peek(name); // answer the tap first, then do the heavy part
+    requestAnimationFrame(() => setTimeout(() => change(name)));
 }
 
 let flipTimer, onSize;
@@ -379,7 +364,7 @@ async function addFiles(files) {
     const p = progress('파일 읽는 중');
     try {
         const read = await S.readFiles(files, p.set);
-        let { add, copies, renamed } = S.plan(read.themes);
+        let { add, copies, renamed } = await S.plan(read.themes);
         const outside = add.filter(S.hasImport);
         if (outside.length) {
             p.hide(true);
@@ -398,7 +383,7 @@ async function addFiles(files) {
         if (done.length) {
             fresh = done;
             query = searchBox.value = '';
-            themes = await S.load();
+            themes = S.list();
             await draw();
         }
         if (notes.length) await ask(done.length ? `테마 ${done.length}개를 올렸어요` : '새로 올린 테마가 없어요', notes.join('\n'), [['확인', 1, true]]);
@@ -413,9 +398,12 @@ async function addFiles(files) {
 // ---------- one theme: name, pictures ----------
 async function detail(name) {
     const s = S.settings();
+    let t;
+    const wait = S.ready(name) ? null : progress('테마 읽는 중');
+    try { t = await S.read(name); } catch (e) { console.error('[bookcafe]', e); return void say('테마를 읽지 못했어요. 잠시 뒤 다시 해 주세요.', 'error'); } finally { wait?.end(); }
     let next = null;
     await sheet(end => {
-        const t = S.get(name), css = t.custom_css || '';
+        const css = t.custom_css || '';
         const list = S.slots(css), urls = [], files = [];
         const card = h('div.card.wide');
         const photos = h('div.photos');
@@ -450,7 +438,7 @@ async function detail(name) {
                 undoTo ??= before === (as || name) ? null : before;
                 p.end();
                 files.forEach(f => f?.show && URL.revokeObjectURL(f.show));
-                themes = await S.load();
+                themes = S.list();
                 dress(); end();
                 await draw(true);
                 peek(as || name);
@@ -491,7 +479,7 @@ async function detail(name) {
                         const clean = await S.rename(name, to);
                         if (undoTo === name) undoTo = to;
                         fresh = fresh.map(n => n === name ? to : n);
-                        themes = await S.load();
+                        themes = S.list();
                         p.end(); end(); await draw(true);
                         clean ? say('이름을 바꿨어요.') : say('새 이름으로 저장했지만 옛 이름 테마가 남아 있어요.', 'warning');
                     } catch (e) { p.end(); console.error('[bookcafe]', e); say('이름을 바꾸지 못했어요. 원래 테마는 그대로 있어요.', 'error'); }
@@ -550,7 +538,7 @@ function close() {
     removeEventListener('resize', onSize);
     host.remove();
     document.removeEventListener('keydown', onKey, true);
-    books.clear(); waiting.length = 0; listBox.replaceChildren();
+    books.clear(); listBox.replaceChildren();
     fresh = []; query = ''; undoTo = null; picking = null;
 }
 function onKey(e) {
@@ -560,22 +548,22 @@ function onKey(e) {
     top ? top.end() : picking ? pick(null) : close();
 }
 
-export async function open(version) {
+export async function open(shared) {
+    S.share(shared);
     if (host?.isConnected) return;
     host = h('div', { id: 'bookcafe_panel' });
     host.style.cssText = 'display:block!important;position:fixed!important;inset:0!important;z-index:30000!important;pointer-events:none!important;margin:0!important;padding:0!important;transform:none!important;filter:none!important;opacity:1!important;visibility:visible!important;background:none!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important';
     root = host.attachShadow({ mode: 'open' });
     // Typing here must not trigger SillyTavern's own shortcuts.
     for (const k of ['keydown', 'keyup', 'keypress', 'click', 'mousedown', 'touchstart', 'pointerdown']) host.addEventListener(k, e => e.stopPropagation(), { passive: true });
-    const css = ['art', 'panel'].map(f => h('link', { rel: 'stylesheet', href: new URL(`./${f}.css?v=${version}`, import.meta.url).href }));
-    const ready = Promise.all(css.map(l => new Promise((ok, no) => { l.onload = ok; l.onerror = no; })));
+    const css = h('style', { textContent: artCss + panelCss.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`) });
 
     listBox = h('div.list', {}, h('div.none', {}, '테마를 가져오는 중이에요.'));
     let timer;
     searchBox = h('input', { placeholder: '이름 찾기', type: 'text', 'aria-label': '테마 이름 찾기', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { query = searchBox.value.trim(); draw(); }, 180); } });
     const picked = f => () => f([...picking]);
     pickBar = h('div.pickbar', { hidden: true }, h('strong'), h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, '책장에 넣기'));
-    const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.settings().view = v; S.save(); draw(); } }, t);
+    const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.view(v); draw(); } }, t);
     room = h('div.room', { role: 'dialog', 'aria-label': '북카페' },
         h('div.head', {}, h('h1', {}, '북카페', h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
         h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', '내 책장')), h('label.find', {}, h('span', { icon: 'find' }), searchBox)),
@@ -585,18 +573,26 @@ export async function open(version) {
     peekBar = h('div.peek', { hidden: true });
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
-    root.append(...css, veil, peekBar);
+    root.append(css, veil, peekBar);
     if (!document.getElementById('bookcafe_font')) document.head.append(h('style', { id: 'bookcafe_font', textContent: `@font-face{font-family:"Galmuri Cafe";font-display:swap;src:url(${FONT}) format("woff2")}` }));
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);
-    veil.style.visibility = 'hidden';
     document.body.append(host);
     document.addEventListener('keydown', onKey, true);
     try {
-        await ready;
-        veil.style.visibility = '';
-        themes = await S.load();
+        themes = S.list();
         await draw();
+        // Books stand on the shelf at once. Themes seen for the first time get their colours when the server has answered.
+        const count = room.querySelector('h1 small'), news = S.unread();
+        if (news) count.textContent = '색 읽는 중…';
+        S.learn().then(changed => {
+            if (!host?.isConnected) return;
+            if (news) count.textContent = `${themes.length}개`;
+            if (!changed) return;
+            const fresh_ = new Map(S.list().map(t => [t.name, t.look]));
+            themes.forEach(t => { t.look = fresh_.get(t.name) || t.look; });
+            if (['series', 'color'].includes(S.view())) draw(true); else for (const l of books.values()) l.forEach(tint);
+        }).catch(e => { console.warn('[bookcafe]', e); if (news && host?.isConnected) count.textContent = `${themes.length}개`; });
     } catch (e) { host.remove(); removeEventListener('resize', onSize); document.removeEventListener('keydown', onKey, true); throw e; }
 }
