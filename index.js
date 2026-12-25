@@ -1,0 +1,49 @@
+// ☕ 북카페 (bookcafe)
+// Only the buttons are added at start-up. The bookshelf itself is downloaded when it is first opened.
+const VERSION = '1.0.0';
+let panel = null;
+let opening = false;
+
+async function open() {
+    if (opening) return;
+    opening = true;
+    try {
+        panel ||= await import(`./panel.js?v=${VERSION}`);
+        await panel.open(VERSION);
+    } catch (e) {
+        console.error('[bookcafe]', e);
+        toastr.error('북카페를 열지 못했어요. 새로고침한 뒤 다시 눌러 주세요.', '북카페');
+    }
+    opening = false;
+}
+
+function button(id, host, where, html) {
+    if (!host || document.getElementById(id)) return;
+    host.insertAdjacentHTML(where, html);
+    const el = document.getElementById(id);
+    const go = el.querySelector('.bookcafe-open') || el;
+    go.addEventListener('click', e => { e.stopPropagation(); open(); });
+    go.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+}
+
+function addButtons() {
+    button('bookcafe_wand', document.getElementById('extensionsMenu'), 'beforeend', `
+<div id="bookcafe_wand" class="list-group-item flex-container flexGap5 interactable" tabindex="0">
+  <div class="fa-solid fa-mug-hot extensionsMenuExtensionButton"></div><span>북카페</span>
+</div>`);
+    button('bookcafe_settings', document.getElementById('extensions_settings2'), 'beforeend', `
+<div id="bookcafe_settings" class="extension_settings"><div class="inline-drawer">
+  <div class="inline-drawer-toggle inline-drawer-header bookcafe-open interactable" role="button" tabindex="0" title="북카페 열기">
+    <b><i class="fa-solid fa-mug-hot"></i> 북카페 <small>v${VERSION}</small></b>
+    <div class="inline-drawer-icon fa-solid fa-circle-chevron-right"></div>
+  </div>
+</div></div>`);
+    button('bookcafe_theme', document.getElementById('themes'), 'afterend', `
+<div id="bookcafe_theme" class="menu_button margin0 interactable" tabindex="0" title="북카페에서 고르기"><i class="fa-solid fa-mug-hot"></i></div>`);
+}
+
+addButtons();
+{
+    const { eventSource, event_types, eventTypes } = SillyTavern.getContext();
+    eventSource.on((event_types || eventTypes).APP_READY, addButtons);
+}

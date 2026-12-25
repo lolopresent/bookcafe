@@ -1,0 +1,374 @@
+// Theme data: reading, adding, removing and switching. No screen code here.
+const ctx = () => SillyTavern.getContext();
+const pu = () => ctx().powerUserSettings;
+const select = () => document.getElementById('themes');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+export const COLORS = ['main_text_color', 'italics_text_color', 'quote_text_color', 'blur_tint_color', 'chat_tint_color',
+    'user_mes_blur_tint_color', 'bot_mes_blur_tint_color', 'border_color'];
+
+export function settings() {
+    const all = ctx().extensionSettings;
+    const s = all.bookcafe ||= {};
+    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.view ||= 'name'; s.photos ||= {};
+    return s;
+}
+export const save = () => ctx().saveSettingsDebounced();
+
+let cache = null; // name -> theme object
+const removed = new Set(); // names deleted since the page was loaded; SillyTavern still remembers them
+
+async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(`${url} ${r.status}`);
+    return r;
+}
+
+export const current = () => pu().theme;
+export const names = () => [...select().options].map(o => o.value).filter(Boolean);
+
+export async function load(force = false) {
+    const list = names();
+    if (force || !cache || list.some(n => !cache.has(n))) {
+        const data = await (await post('/api/settings/get', {})).json();
+        cache = new Map((data.themes || []).filter(t => t?.name).map(t => [t.name, t]));
+    }
+    return list.map(n => cache.get(n) || { name: n });
+}
+
+export function option(name) { return [...select().options].find(o => o.value === name); }
+
+export function apply(name) {
+    if (!option(name)) return false;
+    select().value = name;
+    $(select()).trigger('change');
+    const s = settings();
+    s.recent = [name, ...s.recent.filter(n => n !== name)].slice(0, 12);
+    save();
+    return true;
+}
+
+/** Has the user changed the running theme without saving it? Switching would lose that. */
+export async function hasUnsaved() {
+    const differs = () => {
+        const saved = cache?.get(current());
+        if (!saved) return false;
+        const live = pu();
+        // The colour pickers rewrite 'rgba(1, 2, 3, 1)' in other spellings, so only the numbers count.
+        const norm = v => { const n = String(v).match(/[\d.]+/g)?.map(Number) || []; return /^rgb/i.test(v) ? [...n, 1].slice(0, 4).join() : String(v).toLowerCase(); };
+        return COLORS.some(k => k !== 'border_color' && saved[k] && live[k] && norm(saved[k]) !== norm(live[k]))
+            || (saved.custom_css !== undefined && live.custom_css !== undefined && saved.custom_css.trim() !== live.custom_css.trim());
+    };
+    if (!differs()) return false;
+    await load(true); // it may have been saved from the settings screen since we last read it
+    return differs();
+}
+
+export async function saveCurrent() {
+    const p = pu(), name = p.theme;
+    if (!name) return;
+    document.getElementById('ui-preset-update-button').click();
+    // SillyTavern writes the name back as the last step of saving, which tells us it has finished.
+    p.theme = null;
+    for (let i = 0; i < 400 && p.theme !== name; i++) await wait(25);
+    const ok = p.theme === name;
+    p.theme = name;
+    if (!ok) throw new Error('save timeout');
+    cache.set(name, { ...cache.get(name), ...Object.fromEntries([...COLORS, 'custom_css'].map(k => [k, p[k]])) });
+}
+
+// ---------- adding ----------
+const looksLikeTheme = t => t && typeof t === 'object' && !Array.isArray(t)
+    && ['main_text_color', 'blur_tint_color', 'chat_tint_color', 'custom_css'].filter(k => typeof t[k] === 'string').length >= 2;
+
+let zipLib = null;
+const loadZip = () => zipLib ||= window.JSZip ? Promise.resolve(window.JSZip) : new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = '/lib/jszip.min.js';
+    s.onload = () => window.JSZip ? ok(window.JSZip) : no(new Error('JSZip'));
+    s.onerror = () => { zipLib = null; no(new Error('JSZip')); };
+    document.head.append(s);
+});
+
+function decodeName(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('euc-kr').decode(bytes); }
+}
+
+async function readZip(data, out, depth) {
+    const Zip = await loadZip();
+    const zip = await Zip.loadAsync(data, { decodeFileName: decodeName });
+    for (const f of Object.values(zip.files)) {
+        const base = f.name.split('/').pop();
+        if (f.dir || f.name.startsWith('__MACOSX') || base.startsWith('.')) continue;
+        if (/\.zip$/i.test(base) && depth < 2) await readZip(await f.async('arraybuffer'), out, depth + 1);
+        else if (/\.json$/i.test(base)) readText(await f.async('string'), base, out);
+        await wait(0);
+    }
+}
+
+function readText(text, fileName, out) {
+    let data;
+    try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { out.bad.push(fileName); return; }
+    const list = Array.isArray(data) ? data : Array.isArray(data?.themes) ? data.themes : [data];
+    let found = 0;
+    list.forEach(t => {
+        if (!looksLikeTheme(t)) return;
+        found++;
+        const fallback = fileName.replace(/\.json$/i, '');
+        out.themes.push({ ...t, name: String(t.name || fallback) });
+    });
+    if (!found) out.bad.push(fileName);
+}
+
+/** Reads any mix of .json and .zip files. */
+export async function readFiles(files, onStep) {
+    const out = { themes: [], bad: [] };
+    let i = 0;
+    for (const f of files) {
+        onStep?.(++i, files.length);
+        try {
+            const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+            if (head[0] === 0x50 && head[1] === 0x4B) await readZip(await f.arrayBuffer(), out, 0);
+            else readText(await f.text(), f.name, out);
+        } catch (e) {
+            console.warn('[bookcafe]', f.name, e);
+            out.bad.push(f.name);
+        }
+    }
+    return out;
+}
+
+// Same rules the server uses for file names, so two themes can never overwrite each other's file.
+const fileKey = n => n.replace(/[/?<>\\:*|"\x00-\x1f\x80-\x9f]/g, '').replace(/[. ]+$/, '').toLowerCase();
+const same = (a, b) => Object.keys(a).every(k => k === 'name' || b[k] === undefined || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
+/** Decides final names. Exact copies are skipped, other clashes get a number. */
+export function plan(themes) {
+    const taken = new Map([...cache.values()].filter(t => option(t.name)).map(t => [fileKey(t.name), t]));
+    for (const n of [...names(), ...removed]) if (!taken.has(fileKey(n))) taken.set(fileKey(n), null);
+    const add = [];
+    let copies = 0, renamed = 0;
+    for (const t of themes) {
+        const base = t.name.replace(/["\\]/g, '').trim().slice(0, 100) || '이름 없는 테마';
+        let name = fileKey(base) ? base : '이름 없는 테마';
+        let n = 1, copy = false;
+        const root = name;
+        while (taken.has(fileKey(name))) {
+            const other = taken.get(fileKey(name));
+            if (other && same(t, other)) { copy = true; break; }
+            name = `${root} (${++n})`;
+        }
+        if (copy) { copies++; continue; }
+        if (n > 1) renamed++;
+        const theme = { ...t, name };
+        taken.set(fileKey(name), theme);
+        add.push(theme);
+    }
+    return { add, copies, renamed };
+}
+
+export const hasImport = t => typeof t.custom_css === 'string' && t.custom_css.includes('@import');
+
+/** Hands the themes to SillyTavern's own importer one by one, so they can be used without a reload. */
+export async function addAll(themes, onStep) {
+    const input = document.getElementById('ui_preset_import_file');
+    const keep = pu().theme;
+    const done = [], failed = [];
+    const { success, error } = toastr;
+    // One summary is shown at the end instead of a message for every theme.
+    toastr.success = function (m, title, ...r) { return title === 'Theme imported' ? undefined : success.call(this, m, title, ...r); };
+    toastr.error = function (m, title, ...r) { return /import UI theme|could not be saved/i.test(title || '') ? undefined : error.call(this, m, title, ...r); };
+    try {
+        for (const [i, t] of themes.entries()) {
+            onStep?.(i, themes.length);
+            const dt = new DataTransfer();
+            dt.items.add(new File([JSON.stringify(t)], 'theme.json', { type: 'application/json' }));
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            const end = Date.now() + 30000;
+            while (input.files.length && Date.now() < end) {
+                await wait(15);
+                // The user has already answered this question once for the whole batch.
+                if (hasImport(t)) [...document.querySelectorAll('dialog[open]')].find(d => d.textContent.includes('@import'))?.querySelector('.popup-button-ok')?.click();
+            }
+            pu().theme = keep;
+            if (option(t.name)) { done.push(t.name); cache.set(t.name, t); } else failed.push(t.name);
+        }
+    } finally {
+        toastr.success = success;
+        toastr.error = error;
+        pu().theme = keep;
+        select().value = keep;
+        save();
+    }
+    onStep?.(themes.length, themes.length);
+    return { done, failed };
+}
+
+// ---------- editing ----------
+export const get = name => cache.get(name);
+export function nameProblem(name, old) {
+    if (!fileKey(name)) return '이름을 써 주세요.';
+    if (/["\\]/.test(name)) return '따옴표(")와 역슬래시(\\)는 이름에 쓸 수 없어요.';
+    if (fileKey(name) === fileKey(old || '')) return '지금 이름과 다르게 써 주세요.';
+    if ([...names(), ...removed].some(n => fileKey(n) === fileKey(name))) return '이미 쓰고 있거나 방금 지운 이름이에요. 다른 이름을 써 주세요.';
+    return '';
+}
+
+/** Saves a changed Custom CSS into a theme that already exists. It becomes the running theme. */
+export async function saveCss(name, css) {
+    if (current() !== name) apply(name);
+    const box = document.getElementById('customCSS');
+    box.value = css;
+    $(box).trigger('input');
+    await saveCurrent();
+}
+
+export async function saveAs(theme, name) {
+    const { failed } = await addAll([{ ...theme, name }]);
+    if (failed.length) throw new Error('save failed');
+    const s = settings();
+    if (s.photos?.[theme.name]) s.photos[name] = [...s.photos[theme.name]];
+    s.shelves.forEach(x => { if (x.items.includes(theme.name)) x.items.push(name); });
+    save();
+}
+
+/** The new file is written before the old one is removed, so a failure can never lose the theme. */
+export async function rename(old, name) {
+    const wasCurrent = current() === old;
+    const { failed } = await addAll([{ ...cache.get(old), name }]);
+    if (failed.length) throw new Error('rename failed');
+    const s = settings();
+    const swap = list => list.map(n => n === old ? name : n);
+    s.fav = swap(s.fav); s.recent = swap(s.recent);
+    s.shelves.forEach(x => { x.items = swap(x.items); });
+    if (s.photos?.[old]) { s.photos[name] = s.photos[old]; delete s.photos[old]; }
+    if (wasCurrent) apply(name);
+    save();
+    return (await remove([old])).length === 1;
+}
+
+// ---------- removing / exporting ----------
+export async function remove(list, onStep) {
+    const s = settings();
+    const gone = [];
+    for (const [i, name] of list.entries()) {
+        onStep?.(i, list.length);
+        if (name === current()) continue;
+        try { await post('/api/themes/delete', { name }); } catch (e) { console.warn('[bookcafe]', e); continue; }
+        option(name)?.remove();
+        cache.delete(name);
+        removed.add(name);
+        gone.push(name);
+    }
+    const g = new Set(gone);
+    s.fav = s.fav.filter(n => !g.has(n));
+    s.recent = s.recent.filter(n => !g.has(n));
+    s.shelves.forEach(x => { x.items = x.items.filter(n => !g.has(n)); });
+    for (const n of gone) { const list = s.photos[n] || []; delete s.photos[n]; for (const p of list) dropPhoto(p); }
+    save();
+    return gone;
+}
+
+export async function download(list) {
+    const themes = [];
+    for (const n of list) if (cache.get(n)) themes.push(await packPictures(cache.get(n)));
+    let blob, name;
+    if (themes.length === 1) {
+        blob = new Blob([JSON.stringify(themes[0], null, 4)], { type: 'application/json' });
+        name = `${fileKey(themes[0].name) || 'theme'}.json`;
+    } else {
+        const zip = new (await loadZip())();
+        themes.forEach(t => zip.file(`${t.name.replace(/[/?<>\\:*|"]/g, '')}.json`, JSON.stringify(t, null, 4)));
+        blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+        name = `themes-${themes.length}.zip`;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// ---------- pictures ----------
+const base64 = blob => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(blob);
+});
+const FORMAT = { 'image/png': 'png', 'image/apng': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp' };
+
+async function shrink(file, max) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const b = await new Promise(r => c.toBlob(r, 'image/webp', .82));
+    return b || file;
+}
+
+/** Stores a picture on the SillyTavern server. Covers are made small so the shelf stays light. */
+export async function upload(file, cover) {
+    let blob = file;
+    if (cover || !FORMAT[file.type]) blob = await shrink(file, cover ? 480 : 2400);
+    const format = FORMAT[blob.type];
+    if (!format) throw new Error('format');
+    const image = (await base64(blob)).split(',')[1];
+    const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const { path } = await (await post('/api/images/upload', { image, format, filename, ch_name: cover ? 'bookcafe-covers' : 'bookcafe' })).json();
+    return '/' + String(path).replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(p => encodeURIComponent(decodeURIComponent(p))).join('/');
+}
+
+export function dropPhoto(path) {
+    if (Object.values(settings().photos).some(l => l.includes(path))) return; // another version still uses it
+    post('/api/images/delete', { path: decodeURIComponent(path) }).catch(() => { /* the leftover file is harmless */ });
+}
+
+const isFont = u => /\.(woff2?|ttf|otf|eot)([?#]|$)/i.test(u) || /^data:(font|application)/i.test(u) || /fonts\.g/i.test(u);
+
+/** Finds every place in the CSS that holds a picture, including empty ones waiting for a link. */
+export function slots(css) {
+    // Comments are blanked, not removed, so positions stay true.
+    const bare = css.replace(/\/\*[\s\S]*?\*\//g, m => ' '.repeat(m.length));
+    const found = [];
+    const re = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/g;
+    for (let m; (m = re.exec(bare));) {
+        const url = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+        if (isFont(url) || url.startsWith('#') || /^data:image\/svg/i.test(url)) continue;
+        const before = bare.slice(Math.max(0, m.index - 1500), m.index);
+        if (/@import\s*$/.test(before) || /@font-face\s*\{[^}]*$/.test(before)) continue;
+        const filled = /^(https?:|data:|\/|\.{0,2}\/|[\w%-]+\/)/i.test(url) || /\.(png|jpe?g|webp|gif|avif|bmp|svg)([?#]|$)/i.test(url);
+        const same = filled && found.find(f => f.url === url);
+        const at = [m.index, m.index + m[0].length];
+        if (same) { same.at.push(at); continue; }
+        const prop = /([\w-]+)\s*:[^;{}]*$/.exec(before)?.[1] || '';
+        const sel = /([^{};]+)\{[^{}]*$/.exec(before)?.[1]?.trim().replace(/\s+/g, ' ') || '';
+        const raw = css.slice(Math.max(0, m.index - 300), m.index);
+        const note = /\/\*+\s*([^*\n]{2,40}?)\s*\*+\/[^;{}]*$/.exec(raw)?.[1]
+            || /^[^\n]*?\/\*+\s*([^*\n]{2,40}?)\s*\*+\//.exec(css.slice(at[1], at[1] + 120).split('\n')[0])?.[1];
+        found.push({ url: filled ? url : '', at: [at], label: note || PLACES.find(([r]) => r.test(prop.startsWith('--') ? prop : sel))?.[1] || (prop.startsWith('--') ? prop.slice(2) : sel.split(',')[0]).slice(0, 40) || '그림' });
+    }
+    return found;
+}
+const PLACES = [[/send_form|send_textarea|input/i, '입력창'], [/top-bar|top-settings|topbar/i, '위쪽 막대'], [/is_user="?true|user/i, '내 말풍선 쪽'],
+    [/is_user="?false|char|bot/i, '캐릭터 말풍선 쪽'], [/avatar/i, '프로필 사진 쪽'], [/nav-panel|drawer/i, '옆 창'], [/#bg|body|html|back|bg/i, '배경'], [/#chat|#sheld/i, '채팅창'], [/\.mes/i, '말풍선']];
+
+export function fill(css, list, urls) {
+    const edits = list.flatMap((s, i) => urls[i] ? s.at.map(a => [a, urls[i]]) : []).sort((a, b) => b[0][0] - a[0][0]);
+    for (const [[from, to], url] of edits) css = `${css.slice(0, from)}url("${url.replace(/["\\\n]/g, encodeURIComponent)}")${css.slice(to)}`;
+    return css;
+}
+
+/** Pictures kept on this server are put inside the file, so a downloaded theme works anywhere. */
+async function packPictures(t) {
+    if (!t.custom_css?.includes('/user/images/')) return t;
+    const list = slots(t.custom_css);
+    const urls = await Promise.all(list.map(async s => {
+        if (!/^\/?user\/images\//.test(s.url)) return null;
+        try { const r = await fetch(s.url.replace(/^\/?/, '/')); return r.ok ? await base64(await r.blob()) : null; } catch { return null; }
+    }));
+    return { ...t, custom_css: fill(t.custom_css, list, urls) };
+}
