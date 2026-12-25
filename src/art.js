@@ -1,7 +1,7 @@
 import { lch, rgb } from './look.js';
 
 // The shape of a book and the things that stand between books.
-export const POST = 14, CARD = 32;
+export const POST = 14, CARD = 34;
 export const PROPS = [['cat', 62], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
 const hash = s => { let h = 7; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; return h >>> 0; };
 

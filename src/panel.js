@@ -77,7 +77,7 @@ function book({ t, shape }) {
     return b;
 }
 function divider(g) {
-    return h(`button.card-tab${g.title.length > 3 ? '.long' : ''}`, { 'aria-label': `${g.title}, ${g.items.length}개`, onclick: () => {
+    return h(`button.card-tab${g.title.length > 1 ? '.long' : ''}`, { 'aria-label': `${g.title}, ${g.items.length}개`, onclick: () => {
         const names = g.items.map(t => t.name);
         picking ? pick(new Set([...picking, ...names])) : sectionMenu(g, names);
     } }, h('b', {}, g.title), h('small', {}, String(g.items.length)));
