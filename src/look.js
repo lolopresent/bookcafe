@@ -199,11 +199,29 @@ export function light(color) {
 // ---------- names ----------
 const CHO = [...'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ'];
 export const sorter = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+/** The name as it is looked up: without a tag, emoji or mark in front of it. '🌙 [NEW] 하늘' is found under 하늘. */
+const readings = new Map();
+function reading(name) {
+    let r = readings.get(name);
+    if (r === undefined) {
+        const n = name.normalize('NFC').replace(/[\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), bare = n.replace(/^(?:[^\p{L}\p{N}[(【]*(?:\[[^\]]*\]|\([^)]*\)|【[^】]*】))+/u, '');
+        r = (/[\p{L}\p{N}]/u.test(bare) ? bare : n).replace(/^[^\p{L}\p{N}]+/u, '');
+        readings.set(name, r);
+    }
+    return r;
+}
+/** Dictionary order: 가나다, then ABC, then numbers, then other scripts. The heading of a name always follows from the same letter. */
+const rank = c => c === '그 외' ? 3 : c === '0-9' ? 2 : /[A-Z]/.test(c) ? 1 : 0;
+export function inOrder(names) {
+    const k = new Map(names.map(n => { const i = initial(n); return [n, [rank(i), i, reading(n)]]; }));
+    return (a, b) => { const x = k.get(a), y = k.get(b); return x[0] - y[0] || sorter.compare(x[1], y[1]) || sorter.compare(x[2], y[2]) || sorter.compare(a, b); };
+}
 export function initial(name) {
-    const c = name.normalize('NFC').match(/[\p{L}\p{N}]/u)?.[0] || '#';
-    const code = c.charCodeAt(0) - 0xAC00;
-    if (code >= 0 && code < 11172) return CHO[Math.floor(code / 588)];
-    if (/[a-z]/i.test(c)) return c.toUpperCase();
+    const c = reading(name)[0] || '#', code = c.charCodeAt(0);
+    if (code >= 0xAC00 && code < 0xAC00 + 11172) return CHO[Math.floor((code - 0xAC00) / 588)];
+    if (/[ㄱ-ㅎ]/.test(c)) return { ㄲ: 'ㄱ', ㄸ: 'ㄷ', ㅃ: 'ㅂ', ㅆ: 'ㅅ', ㅉ: 'ㅈ' }[c] || c;
+    const latin = c.normalize('NFD')[0].toUpperCase();
+    if (/[A-Z]/.test(latin)) return latin;
     return /\d/.test(c) ? '0-9' : '그 외';
 }
 
@@ -290,7 +308,8 @@ export async function series(themes) {
         out.push({ title: start.toLowerCase().includes(k) ? start : plain(g[0].name).match(new RegExp(k.replace(' ', '[^\\p{L}\\p{N}]+'), 'iu'))?.[0] || k, items: g });
     }
     for (const { items: g } of nameless) g.length < 2 ? rest.push(...g) : out.push({ title: `${g[0].name} 계열`, items: g });
-    out.sort((a, b) => b.items.length - a.items.length || sorter.compare(a.title, b.title));
-    if (rest.length) out.push({ title: out.length ? '따로 있는 테마' : '모든 테마', items: rest.sort((a, b) => sorter.compare(a.name, b.name)), single: true });
+    const az = inOrder(out.map(g => g.title));
+    out.sort((a, b) => az(a.title, b.title));
+    if (rest.length) out.push({ title: out.length ? '따로 있는 테마' : '모든 테마', items: (z => rest.sort((a, b) => z(a.name, b.name)))(inOrder(rest.map(t => t.name))), single: true });
     return out;
 }

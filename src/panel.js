@@ -5,7 +5,7 @@ import sharedCss from './shared.css';
 
 // How things look comes from chip.js or book.js, whichever was chosen. Only that one is downloaded.
 const here = f => new URL(f + new URL(import.meta.url).search, import.meta.url).href;
-const LOOKS = [['chip', '게임칩'], ['book', '북카페']], loaded = {};
+const LOOKS = [['chip', '레코드샵'], ['book', '북카페']], loaded = {};
 let K, W;
 const chosen = () => S.settings().skin === 'book' ? 'book' : 'chip';
 const fetchLook = v => loaded[v] ||= import(here(`./${v}.js`)).then(m => m.default({ h, L, here })).catch(e => { delete loaded[v]; throw e; });
@@ -37,7 +37,7 @@ function h(tag, props = {}, ...kids) {
 }
 const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: name, title: label, 'aria-label': label, onclick });
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
-const say = (m, kind = 'success') => toastr[kind](m, '테마 보관함');
+const say = (m, kind = 'success') => toastr[kind](m, W?.name || '테마 보관함');
 
 let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase;
 let themes = [], groups = [], order = [], fresh = [], query = '';
@@ -146,7 +146,7 @@ async function arrange() {
     const s = S.settings(), by = new Map(themes.map(t => [t.name, t]));
     const words = query.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean);
     const pass = t => words.every(w => t.name.normalize('NFC').toLowerCase().includes(w));
-    const sorted = [...themes].sort((a, b) => L.sorter.compare(a.name, b.name));
+    const az = L.inOrder(themes.map(t => t.name)), sorted = [...themes].sort((a, b) => az(a.name, b.name));
     const pull = list => list.map(n => by.get(n)).filter(Boolean);
     let out;
     if (S.view() === 'series') out = await L.series(sorted);
@@ -167,8 +167,7 @@ async function arrange() {
     } else {
         const m = new Map();
         for (const t of sorted) { const k = L.initial(t.name); m.has(k) ? m.get(k).push(t) : m.set(k, [t]); }
-        const rank = k => /[ㄱ-ㅎ]/.test(k) ? 0 : /^[A-Z]$/.test(k) ? 1 : k === '0-9' ? 2 : 3;
-        out = [...m].map(([title, items]) => ({ title, items })).sort((a, b) => rank(a.title) - rank(b.title) || L.sorter.compare(a.title, b.title));
+        out = [...m].map(([title, items]) => ({ title, items })); // already in order
     }
     if (fresh.length) out.unshift({ title: '방금 올린 테마', isNew: true, items: pull(fresh) });
     if (words.length || tone) out = out.map(g => ({ ...g, items: g.items.filter(t => pass(t) && inTone(t)) })).filter(g => g.items.length);
@@ -650,8 +649,8 @@ export async function open(shared) {
     const picked = f => () => f([...picking]);
     pickBar = h('div.pickbar', { hidden: true }, h('strong'), h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, `${W.unit}에 넣기`));
     const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.view(v); draw(); } }, t);
-    room = h('div.room', { role: 'dialog', 'aria-label': '테마 보관함' },
-        h('div.head', {}, h('h1', {}, '테마 보관함', h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
+    room = h('div.room', { role: 'dialog', 'aria-label': W.name },
+        h('div.head', {}, h('h1', {}, W.name, h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
         h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', `내 ${W.unit}`)), h('label.find', {}, h('span', { icon: 'find' }), searchBox), h('button.plain.looks', { onclick: lookSheet }, [h('span', { icon: 'look' }), '모양'])),
         listBox, pickBar);
     room.ondragover = e => e.preventDefault();
