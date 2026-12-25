@@ -1,19 +1,21 @@
 import { lch, rgb } from './look.js';
 
 // The shape of a book and the things that stand between books.
-export const POST = 14, CARD = 34;
-export const PROPS = [['cat', 62], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
+export const POST = 14, CARD = 32;
+export const PROPS = [['cat', 92], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
 const hash = s => { let h = 7; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; return h >>> 0; };
 
 /** Three quiet bindings: a coloured head, a coloured foot, or two lines. A series shares one, and its height. Sizes in dots. */
 export function shape(name, series) {
-    let len = 0;
-    for (const c of name.normalize('NFC')) len += /[\u1100-\uffff]/.test(c) ? 1.17 : c === ' ' ? .42 : .64; // in ems of the dot font, set upright
+    // How long each word is, in px, set in 12px letters from top to bottom.
+    const size = w => { let n = 0; for (const c of w) n += c.length > 1 ? 16 : /[\ufe0f\u200d]/.test(c) ? 0 : /[\u1100-\uffff]/.test(c) ? 13.4 : /[A-Za-z0-9]/.test(c) ? 11.9 : 9; return n; };
+    const list = name.normalize('NFC').split(/\s+/).filter(Boolean).map(size);
+    const lines = room => { let n = 1, at = 0; for (const w of list) { if (at && at + 6 + w > room) { n++; at = 0; } at += (at ? 6 : 0) + w; while (at > room) { n++; at -= room; } } return n; };
     const s = hash(series || name), kind = ['head', 'foot', 'lines'][s % 3];
-    let h = 74 + ((s >>> 5) % 4) * 4;
-    const room = () => (h * 2 - 48) / 13.2;
-    while (h < 88 && len > room()) h += 2;
-    return { kind, h, w: len > room() ? 23 : 17 + (s >>> 9) % 2 };
+    let h = 74 + ((s >>> 5) % 4) * 4, n = lines(h * 2 - 45);
+    while (h < 94 && lines(h * 2 - 45) > 1) h += 2;
+    n = lines(h * 2 - 45);
+    return { kind, h, w: n === 1 ? 17 + (s >>> 9) % 2 : n === 2 ? 23 : 31 };
 }
 
 /** Outline, deep shade, shade, the colour itself, light, glint: one hue, only lighter or darker. */

@@ -6,6 +6,10 @@ const WANT = {
     '.mes_text': 'text', '.mes_text q': 'quote', '.mes_text em': 'em', '.mes_text i': 'em',
 };
 
+// Where a theme may paint its real background when the chat area itself is see-through, best first.
+const GROUND = ['body', 'html', '#bg1', '#bg_custom', '#sheld', '#chat', '#form_sheld', '#send_form', '.drawer-content', '#left-nav-panel', '#right-nav-panel', '.popup', '.mes', '.mes_block', '.mes_text', '#top-bar', '#top-settings-holder'];
+const STOP = /(?:rgb|hsl|oklch|oklab|lch|lab)a?\([^()]*\)|#[\da-f]{3,8}\b/gi;
+
 export function quick(t) {
     const flat = Number(t.chat_display ?? 0) !== 1;
     return {
@@ -29,7 +33,7 @@ export function paint(t) {
             '--SmartThemeBlurTintColor': p.bar, '--SmartThemeChatTintColor': p.chat, '--SmartThemeBorderColor': p.line,
             '--SmartThemeUserMesBlurTintColor': t.user_mes_blur_tint_color, '--SmartThemeBotMesBlurTintColor': t.bot_mes_blur_tint_color,
         };
-        const hits = [];
+        const hits = [], grounds = [];
         for (const r of sheet.cssRules) {
             if (!r.selectorText || r.selectorText.length > 600) continue;
             for (const raw of r.selectorText.split(',')) {
@@ -37,6 +41,8 @@ export function paint(t) {
                 if (s === ':root' || s === 'html' || s === 'body') {
                     for (const k of r.style) if (k.startsWith('--')) vars[k] = r.style.getPropertyValue(k).trim();
                 } else if (WANT[s]) hits.push([WANT[s], r.style]);
+                const at = GROUND.indexOf(s.replace(/::?(before|after)$/, '').split(/[ >]+/).pop());
+                if (at >= 0) grounds.push([at, r.style]);
             }
         }
         const solve = (v, d = 0) => d > 6 ? '' : v.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (_, k, f) => solve(vars[k] ?? f ?? '', d + 1));
@@ -56,6 +62,17 @@ export function paint(t) {
             if (!b) continue;
             if (k === 'both') p.user = p.bot = b; else p[k] = b;
         }
+        const solid = c => { const v = rgba(c); return v && v[3] >= .4; };
+        grounds.sort((a, b) => a[0] - b[0]);
+        const wash = st => { // the first solid colour, or the most colourful stop of a gradient
+            const c = color(st.getPropertyValue('background-color'));
+            if (c && solid(c)) return c;
+            const b = solve(st.getPropertyValue('background') || st.getPropertyValue('background-image') || '');
+            return (b.replace(/url\([^)]*\)/g, '').match(STOP) || []).filter(solid).sort((x, y) => lch(rgba(y))[1] - lch(rgba(x))[1])[0] || (solid(color(b)) ? color(b) : '');
+        };
+        for (const [, st] of grounds) if (p.back = wash(st)) break;
+        // Last hope: a variable that is named like a background.
+        if (!p.back) for (const k in vars) if (!k.startsWith('--Smart') && /bg|back|surface|paper|base/i.test(k) && solid(color(vars[k]))) { p.back = color(vars[k]); break; }
     } catch (e) { console.debug('[bookcafe] preview', t.name, e); }
     return p;
 }
@@ -109,6 +126,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** The theme's own surfaces and accents as solid colours, strongest first in each list. */
 export function palette(p) {
     const under = lum(over(rgba(p.text), [128, 128, 128]) || [220, 220, 220]) > .3 ? [30, 30, 34] : [250, 249, 247];
+    const thick = c => /gradient\(/.test(c || '') || rgba(c)?.[3] >= .4;
+    if (!thick(p.chat)) p = { ...p, chat: [p.back, p.bar, p.bot].find(thick) || p.chat };
     const stops = /gradient\(/.test(p.chat) ? p.chat.match(/(?:rgb|hsl|oklch|oklab|lch|lab)a?\([^()]*\)|#[\da-f]{3,8}/gi) || [] : [p.chat];
     const cols = stops.map(c => over(rgba(c), under)).filter(Boolean);
     // A gradient is represented by its most colourful stop.
@@ -126,17 +145,25 @@ export function dyes(p, own) {
     // Bubbles speak for the theme when the background itself has next to no colour.
     if (!own && C(base) < .025) base = surfaces.find(c => C(c) > C(base) + .025) || base;
     let [l, c, h] = lch(base);
-    if (!own) { l = clamp(l, .27, .95); if (c > .008) c = Math.min(.19, c * (l < .4 ? 1.35 : 1.12)); }
-    const cloth = rgb(l, c, h);
-    const far = x => Math.hypot(lch(x)[0] - l, (lch(x)[1] - c) * 1.5);
-    const lively = [...accents.slice(0, 2), ...surfaces].filter(x => C(x) > .035).sort((a, b) => (C(b) + far(b) * .25) - (C(a) + far(a) * .25))[0] || accents[0] || cloth;
+    const cloth0 = rgb(l, c, h), far = x => Math.hypot(lch(x)[0] - l, (lch(x)[1] - c) * 1.5);
+    const lively = [...accents.slice(0, 2), ...surfaces].filter(x => C(x) > .035).sort((a, b) => (C(b) + far(b) * .25) - (C(a) + far(a) * .25))[0] || accents[0] || cloth0;
     let [al, ac, ah] = lch(lively);
-    ac = Math.min(ac, .17);
+    // Shown as they are, most dark themes would be a row of near-black boxes. Colours are lifted, and a colourless background borrows a tint from the accent.
+    if (!own) {
+        const plainBg = c < .03 && ac > .035;
+        if (plainBg) { h = ah; c = l > .7 ? .03 : .085; }
+        else if (c > .012) c = clamp(c * 1.45, .05, .18);
+        l = l < .62 ? .43 + l * .3 : Math.max(l, .8);
+        l = clamp(l, .43, .96);
+    }
+    const cloth = rgb(l, c, h);
+    ac = ac > .02 ? clamp(ac * 1.25, .08, .18) : ac;
     // The accent keeps its hue and only moves in lightness until it stands clear of the cloth.
-    if (Math.abs(al - l) < .2) al = l > .6 ? l - .24 : l + .24;
-    const label = rgb(clamp(al, .34, .86), ac, ah);
+    al = l > .7 ? Math.min(al, l - .2) : Math.max(al, l + .24, .78);
+    al = clamp(al, .55, .9);
+    const label = rgb(al, ac, ah);
     // A step between the two, for the smaller shape on the sleeve.
-    const mid = rgb((l * .45 + clamp(al, .34, .86) * .55), Math.max(ac * .7, c), ac > .03 ? ah : h);
+    const mid = rgb(clamp(l * .4 + al * .6, .66, .82), ac > .02 ? Math.max(ac * .85, .07) : Math.min(c, .05), ac > .02 ? ah : h);
     // The name keeps the hue of the chip and always reads clearly on it.
     const dark = rgb(.2, Math.min(c, .05), h), light = rgb(.97, Math.min(c, .02), h);
     const ink = contrast(dark, cloth) > contrast(light, cloth) ? dark : light;
@@ -177,7 +204,15 @@ export function initial(name) {
 const COMMON = new Set(('dark light the my new simple theme themes ui css ver version day night black white pink blue red green purple yellow brown gray grey mobile pc st sillytavern silly '
     + '테마 다크 라이트 새 내 심플 블랙 화이트 핑크 블루 레드 그린 퍼플 옐로우 브라운 그레이 모바일 낮 밤 검정 하양 분홍 파랑 초록 보라 이름 없는').split(' '));
 const words = n => n.normalize('NFC').toLowerCase().replace(/\bv?\d+(\.\d+)*\b/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-export const key = n => words(n).find(w => !COMMON.has(w) && (/[가-힣]/.test(w) ? w.length > 1 : w.length > 2)) || '';
+// What stands in brackets is the variant, not the series: 'Nocturne [Rose]'.
+const plain = n => { const s = n.normalize('NFC').replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' '); return /[\p{L}\p{N}]/u.test(s) ? s : n; };
+/** The word that a series shares. Short words such as 'On' in 'On Air' count together with the next one. */
+export const key = n => {
+    const w = words(plain(n)), i = w.findIndex(x => !COMMON.has(x));
+    if (i < 0) return '';
+    if (w[i].length > (/[가-힣]/.test(w[i]) ? 1 : 2)) return w[i];
+    return w[i + 1] ? `${w[i]} ${w[i + 1]}` : /[가-힣]/.test(w[i]) ? w[i] : '';
+};
 
 function fingerprint(t) {
     const css = (t.custom_css || '').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -202,60 +237,40 @@ function fingerprint(t) {
 /** Everything the shelves keep about a theme. */
 export function study(t) {
     const p = paint(t);
-    return [[p.text, p.em, p.quote, p.bar, p.chat, p.user, p.bot, p.line], fingerprint(t)];
+    return [[p.text, p.em, p.quote, p.bar, p.chat, p.user, p.bot, p.line, p.back || ''], fingerprint(t)];
 }
 const BLANK = { text: '#ddd', em: '#b9a', quote: '#c9a', bar: '#555', chat: '#5b4a44', user: '#6b5a52', bot: '#5b4a44', line: '#777' };
 export function colors(look) {
     if (!look) return BLANK; // not read yet
-    const [text, em, quote, bar, chat, user, bot, line] = look[0];
-    return { text, em, quote, bar, chat, user, bot, line };
+    const [text, em, quote, bar, chat, user, bot, line, back] = look[0];
+    return { text, em, quote, bar, chat, user, bot, line, back };
 }
 
 export const breathe = () => new Promise(r => setTimeout(r, 0));
 
-/** Groups themes that share a series name or were built from the same Custom CSS. */
+/** Groups themes by series name. The Custom CSS only decides for themes whose names say nothing, because one author often reuses it for unrelated series. */
 export async function series(themes) {
-    const up = themes.map((_, i) => i);
-    const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-    const join = (a, b) => { up[find(b)] = find(a); };
-    const byKey = new Map(), sigs = [];
+    const named = new Map(), nameless = [];
     let t0 = performance.now();
-    for (const [i, t] of themes.entries()) {
+    for (const t of themes) {
         const k = key(t.name);
-        if (k) byKey.has(k) ? join(byKey.get(k), i) : byKey.set(k, i);
-        const s = t.look?.[1];
-        if (s) {
-            for (const [j, o] of sigs) {
-                let eq = 0;
-                for (let n = 0; n < 24; n++) if (s[n] === o[n]) eq++;
-                if (eq >= 15) join(j, i);
-            }
-            sigs.push([i, s]);
-        }
+        if (k) { named.has(k) ? named.get(k).push(t) : named.set(k, [t]); continue; }
+        const s = t.look?.[1], alike = s && nameless.find(g => { let eq = 0; for (let n = 0; n < 24; n++) if (s[n] === g.sig[n]) eq++; return eq >= 15; });
+        alike ? alike.items.push(t) : nameless.push({ sig: s || '', items: [t] });
         if (performance.now() - t0 > 8) { await breathe(); t0 = performance.now(); }
     }
-    const groups = new Map();
-    themes.forEach((t, i) => { const r = find(i); groups.has(r) ? groups.get(r).push(t) : groups.set(r, [t]); });
     const out = [], rest = [];
-    for (const g of groups.values()) {
+    for (const [k, g] of named) {
         if (g.length < 2) { rest.push(...g); continue; }
-        const count = {};
-        g.forEach(t => { const k = key(t.name); if (k) count[k] = (count[k] || 0) + 1; });
-        const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
-        let shown = `${g[0].name} 계열`;
-        if (best?.[1] > 1) {
-            const own = g.filter(t => key(t.name) === best[0]).map(t => t.name.normalize('NFC').trim());
-            shown = own[0].match(new RegExp(best[0], 'i'))?.[0] || best[0];
-            // 'Paper Diary Pink' and 'Paper Diary Blue' are the 'Paper Diary' series.
-            const parts = own.map(n => n.split(/\s+/));
-            let n = 0;
-            while (parts.every(p => p[n] && p[n] === parts[0][n])) n++;
-            const start = parts[0].slice(0, n).join(' ');
-            if (start.toLowerCase().includes(best[0])) shown = start;
-        }
-        out.push({ title: shown || g[0].name, items: g });
+        // 'Paper Diary Pink' and 'Paper Diary Blue' are the 'Paper Diary' series.
+        const parts = g.map(t => plain(t.name).replace(/^[^\p{L}\p{N}]+/u, '').trim().split(/\s+/));
+        let n = 0;
+        while (parts.every(p => p[n] && p[n].toLowerCase() === parts[0][n].toLowerCase())) n++;
+        const start = parts[0].slice(0, n).join(' ');
+        out.push({ title: start.toLowerCase().includes(k) ? start : plain(g[0].name).match(new RegExp(k.replace(' ', '[^\\p{L}\\p{N}]+'), 'iu'))?.[0] || k, items: g });
     }
+    for (const { items: g } of nameless) g.length < 2 ? rest.push(...g) : out.push({ title: `${g[0].name} 계열`, items: g });
     out.sort((a, b) => b.items.length - a.items.length || sorter.compare(a.title, b.title));
-    if (rest.length) out.push({ title: out.length ? '따로 있는 테마' : '모든 테마', items: rest, single: true });
+    if (rest.length) out.push({ title: out.length ? '따로 있는 테마' : '모든 테마', items: rest.sort((a, b) => sorter.compare(a.name, b.name)), single: true });
     return out;
 }

@@ -48,23 +48,23 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .aisle { height: 44px; contain: strict; padding: 4px 14px 0; }
 .sign { height: 40px; display: flex; align-items: center; gap: 7px; max-width: 100%; }
 .sign b { font-size: 16.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sign small { color: var(--sub); font-size: 12px; white-space: nowrap; } .sign svg { width: 17px; color: var(--sub); }
-.cells { height: calc(var(--j) + 12px); padding: 0 10px; contain: strict; display: flex; }
-.rec { width: calc(100% / var(--cols)); height: var(--j); flex: none; position: relative; padding: 0 5px; margin-top: 6px; text-align: left; }
-/* A chip: one cut corner, a label in the theme's background colour and a strip in its accent. */
-.chip { display: block; height: 100%; padding: 15px 6px 6px; border-radius: 9px; background: linear-gradient(225deg, transparent 10px, var(--m) 10.6px); }
-.art { position: relative; display: block; height: 100%; border-radius: 5px; overflow: hidden; background: var(--c) 50% / cover no-repeat; }
-.art b { position: absolute; left: 0; right: 0; top: 0; padding: 7px 7px 5px; font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--i); }
+.cells { height: calc(var(--j) + 12px); padding: 0 0 0 var(--in); contain: strict; display: flex; }
+.rec { width: var(--cell); height: var(--j); flex: none; position: relative; padding: 0 4px; margin-top: 7px; text-align: left; }
+/* A cartridge. Its ridges, screws, contacts and shine are one picture, drawn once per size in chip.js and shared by every chip: hundreds of them stay light. */
+.chip { position: relative; display: block; height: 100%; padding: 17px 7px 21px; background: var(--m); }
+.chip::after { content: ""; position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
+.art { position: relative; display: block; height: 100%; overflow: hidden; background: var(--c) 50% / cover no-repeat; }
+.art b { position: absolute; left: 0; right: 0; top: 0; padding: 4px 5px 2px; font-size: 12px; font-weight: 700; line-height: 1.28; letter-spacing: -.02em; color: var(--i); }
 .art b span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
-.art u { position: absolute; left: 0; right: 0; bottom: 0; height: 20px; background: var(--a); text-decoration: none; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.art u { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: var(--a); text-decoration: none; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 /* With a picture, the name moves down onto a solid plate. */
-.photo b { top: auto; bottom: 0; padding: 4px 7px 5px; background: var(--c); } .photo b span { -webkit-line-clamp: 2; } .photo u { display: none; }
-.rec em { position: absolute; left: 5px; top: -4px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px; font-size: 13px; line-height: 24px; font-style: normal; text-align: center; background: var(--ink); color: var(--bg); }
-.now .chip { background: linear-gradient(225deg, transparent 10px, var(--go) 10.6px); }
-.now .art u { display: block; background: var(--go); color: var(--gok); } .now .art u::before { content: "쓰는 중"; } .now .photo b { bottom: 20px; }
-.fav .chip::after { content: ""; position: absolute; right: 18px; top: -3px; width: 22px; height: 22px; border-radius: 50%; background: #fff url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="%23d8443a" d="M12 18.4l-5.4-5.3a3.4 3.4 0 0 1 4.8-4.8l.6.6.6-.6a3.4 3.4 0 0 1 4.8 4.8z"/></svg>'); }
+.photo b { top: auto; bottom: 0; padding: 3px 5px 4px; background: var(--c); } .photo b span { -webkit-line-clamp: 2; } .photo u { display: none; }
+.rec em { position: absolute; left: 1px; top: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; font-size: 12.5px; line-height: 22px; font-style: normal; text-align: center; background: var(--ink); color: var(--bg); }
+.now .chip, .picked .chip { background: var(--go); }
+.now .art u { display: block; height: 16px; background: var(--go); color: var(--gok); } .now .art u::before { content: "쓰는 중"; } .now .photo b { bottom: 16px; }
+.fav::after { content: ""; position: absolute; right: 13px; top: -4px; width: 20px; height: 20px; border-radius: 50%; background: #fff url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="%23d8443a" d="M12 18.4l-5.4-5.3a3.4 3.4 0 0 1 4.8-4.8l.6.6.6-.6a3.4 3.4 0 0 1 4.8 4.8z"/></svg>'); }
 .picking .rec:not(.picked) .chip { opacity: .5; }
-.picked .chip { background: linear-gradient(225deg, transparent 10px, var(--go) 10.6px); }
-.picked .art::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 26px; height: 26px; border-radius: 50%; background: var(--go) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="%232b2108" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M17.5 8.5l-7.5 7.500-3.500-3.500"/></svg>'); }
+.picked .art::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--go) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="%232b2108" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M17.5 8.5l-7.5 7.500-3.500-3.500"/></svg>'); }
 .note, .none { margin: 28px auto; max-width: 320px; padding: 0 14px; text-align: center; display: grid; gap: 14px; justify-items: center; word-break: keep-all; color: var(--sub); }
 
 .pickbar { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 12px max(10px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -98,3 +98,5 @@ input::placeholder { color: var(--sub); opacity: 1; }
   .sheet:not(.busy) { place-items: end stretch; padding: 24px 0 0; } .sheet:not(.busy) .card { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
 
 .tools .looks { margin-bottom: 6px; } @media (max-width: 480px) { .tools { gap: 8px; } .tools .looks { margin: 0; } }
+
+.hint { padding: 8px 15px 2px; font-size: 13px; color: var(--sub); word-break: keep-all; }

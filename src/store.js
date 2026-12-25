@@ -42,7 +42,7 @@ export function full(force = false) {
 }
 
 // ---------- what the shelves need to know: a few colours and a fingerprint per theme, remembered on this device ----------
-const LOOKS = 'bookcafe_looks';
+const LOOKS = 'bookcafe_looks2';
 let looks = null, looksAt = 0;
 function recall() {
     if (looks) return;
@@ -423,6 +423,15 @@ export function slots(css) {
             || /^[^\n]*?\/\*+\s*([^*\n]{2,40}?)\s*\*+\//.exec(css.slice(at[1], at[1] + 120).split('\n')[0])?.[1];
         found.push({ url: filled ? url : '', at: [at], label: note || PLACES.find(([r]) => r.test(prop.startsWith('--') ? prop : sel))?.[1] || (prop.startsWith('--') ? prop.slice(2) : sel.split(',')[0]).slice(0, 40) || '그림' });
     }
+    // Places that an author left empty: '--banner-image: none;'
+    for (const m of bare.matchAll(/(--[\w-]*(?:im(?:g|age)|pic|photo|banner|wallpaper|avatar|사진|그림|이미지)[\w-]*\s*:)[ \t]*(none|""|'')?[ \t]*(?=[;}\n])/gi)) {
+        const from = m.index + m[1].length, prop = m[1].slice(2).replace(/\s*:$/, '');
+        if (/size|position|repeat|width|height|radius|opacity|filter|blend|attachment/i.test(prop)) continue;
+        const note = /^[^\n]*?\/\*+\s*([^*\n]{2,40}?)\s*\*+\//.exec(css.slice(from, from + 160).split('\n')[0])?.[1];
+        found.push({ url: '', at: [[from, m.index + m[0].length]], label: note || PLACES.find(([r]) => r.test(prop))?.[1] || prop.slice(0, 40) });
+    }
+    // A theme without any place for a picture can still get one behind the chat.
+    if (!found.length) found.push({ url: '', at: [], add: true, label: '배경 그림' });
     return found;
 }
 const PLACES = [[/send_form|send_textarea|input/i, '입력창'], [/top-bar|top-settings|topbar/i, '위쪽 막대'], [/is_user="?true|user/i, '내 말풍선 쪽'],
@@ -431,6 +440,9 @@ const PLACES = [[/send_form|send_textarea|input/i, '입력창'], [/top-bar|top-s
 export function fill(css, list, urls) {
     const edits = list.flatMap((s, i) => urls[i] ? s.at.map(a => [a, urls[i]]) : []).sort((a, b) => b[0][0] - a[0][0]);
     for (const [[from, to], url] of edits) css = `${css.slice(0, from)}url("${url.replace(/["\\\n]/g, encodeURIComponent)}")${css.slice(to)}`;
+    list.forEach((s, i) => {
+        if (s.add && urls[i]) css += `\n/* 배경 그림 */\n#bg1, #bg_custom { background-image: url("${urls[i].replace(/["\\\n]/g, encodeURIComponent)}") !important; background-size: cover !important; background-position: center !important; }\n`;
+    });
     return css;
 }
 

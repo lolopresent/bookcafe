@@ -88,7 +88,7 @@ function heading(g) {
 }
 function drawHero() {
     const name = S.current();
-    hero.replaceChildren(...K.hero(name || '없음', themes.some(t => t.name === name) ? h('button.plain', { onclick: () => detail(name) }, '꾸미기') : ''));
+    hero.replaceChildren(...K.hero(name || '없음', themes.some(t => t.name === name) ? h('button.plain', { onclick: () => detail(name) }, '그림 바꾸기') : ''));
 }
 const eachBook = (name, f) => books.get(name)?.forEach(f);
 
@@ -141,13 +141,15 @@ async function draw(keepScroll = false) {
     shelfCase = h('div.case');
     listBox.replaceChildren(hero, shelfCase);
     drawHero();
+    if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
         shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
-    const { rows, style } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth });
+    const { rows, style, css } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth });
     shelfCase.style.cssText = style;
+    if (css) shelfCase.append(h('style', { textContent: css }));
     const parts = document.createDocumentFragment();
     let y = shelfCase.offsetTop;
     for (const x of rows) { const el = h(`div.${x.cls}`); x.y = y; y += x.high; boards.push([el, x]); parts.append(el); }
@@ -375,6 +377,7 @@ async function addFiles(files) {
 // ---------- one theme: name, pictures ----------
 async function detail(name) {
     const s = S.settings();
+    if (!s.knows) { s.knows = true; S.save(); const hint = root.querySelector('.hint'); if (hint) { const gone = hint.offsetHeight; hint.remove(); for (const [, x] of boards) x.y -= gone; } }
     let t;
     const wait = S.ready(name) ? null : progress('테마 읽는 중');
     try { t = await S.read(name); } catch (e) { console.error('[bookcafe]', e); return void say('테마를 읽지 못했어요. 잠시 뒤 다시 해 주세요.', 'error'); } finally { wait?.end(); }
@@ -464,11 +467,10 @@ async function detail(name) {
                 h('button.plain', { onclick: () => { next = () => shelfSheet([name]); end(); } }, `${W.unit}에 넣기`),
                 h('button.plain', { onclick: () => saveFiles([name]) }, '파일로 받기'),
                 h('button.plain.warn', { onclick: async () => { if (await removePicked([name])) end(); } }, '지우기')),
+            h('div.block', {}, h('h4', {}, '테마 속 그림'),
+                h('p', {}, list[0].add ? '이 테마에는 그림 자리가 없어서, 채팅 뒤에 깔리는 배경 그림을 넣을 수 있어요.' : '화면에 실제로 나오는 그림이에요. 바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)),
             h('div.block', {}, h('h4', {}, W.color), h('p', {}, `${W.colorHelp} 테마 색에서 고르거나 ‘+’로 직접 골라요. 테마는 그대로예요.`), colorRow),
-            h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos),
-            h('div.block', {}, h('h4', {}, '테마 속 그림'), rows.length
-                ? [h('p', {}, '화면에 실제로 나오는 그림이에요. 바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)]
-                : h('p', {}, '이 테마에는 그림을 넣는 자리가 없어요.')));
+            h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos));
         return card;
     });
     next?.();
