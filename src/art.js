@@ -2,7 +2,7 @@ import { lch, rgb } from './look.js';
 
 // The shape of a book and the things that stand between books.
 export const POST = 14, CARD = 32;
-export const PROPS = [['cat', 104], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
+export const PROPS = [['cat', 100], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
 const hash = s => { let h = 7; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; return h >>> 0; };
 
 /** Three quiet bindings: a coloured head, a coloured foot, or two lines. A series shares one, and its height. Sizes in dots. */
