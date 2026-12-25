@@ -1,6 +1,6 @@
-// 🎨 테마 보관함 (bookcafe)
+// 🎨 쇼케이스 (bookcafe)
 // Only the buttons are added at start-up. The screen (cafe.js and one look, built from src/) is fetched once everything else is quiet.
-const VERSION = '2.3.1';
+const VERSION = '2.4.0';
 let panel = null;
 let opening = false;
 const shared = { dirty: null };
@@ -13,7 +13,7 @@ async function open() {
         await (await load()).open(shared);
     } catch (e) {
         console.error('[bookcafe]', e);
-        toastr.error('테마 보관함을 열지 못했어요. 새로고침한 뒤 다시 눌러 주세요.', '테마 보관함');
+        toastr.error('쇼케이스를 열지 못했어요. 새로고침한 뒤 다시 눌러 주세요.', '쇼케이스');
     }
     opening = false;
 }
@@ -30,17 +30,17 @@ function button(id, host, where, html) {
 function addButtons() {
     button('bookcafe_wand', document.getElementById('extensionsMenu'), 'beforeend', `
 <div id="bookcafe_wand" class="list-group-item flex-container flexGap5 interactable" tabindex="0">
-  <div class="fa-solid fa-swatchbook extensionsMenuExtensionButton"></div><span>테마 보관함</span>
+  <div class="fa-solid fa-swatchbook extensionsMenuExtensionButton"></div><span>쇼케이스</span>
 </div>`);
     button('bookcafe_settings', document.getElementById('extensions_settings2'), 'beforeend', `
 <div id="bookcafe_settings" class="extension_settings"><div class="inline-drawer">
-  <div class="inline-drawer-toggle inline-drawer-header bookcafe-open interactable" role="button" tabindex="0" title="테마 보관함 열기">
-    <b><i class="fa-solid fa-swatchbook"></i> 테마 보관함 <small>v${VERSION}</small></b>
+  <div class="inline-drawer-toggle inline-drawer-header bookcafe-open interactable" role="button" tabindex="0" title="쇼케이스 열기">
+    <b><i class="fa-solid fa-swatchbook"></i> 쇼케이스 <small>v${VERSION}</small></b>
     <div class="inline-drawer-icon fa-solid fa-circle-chevron-right"></div>
   </div>
 </div></div>`);
     button('bookcafe_theme', document.getElementById('themes'), 'afterend', `
-<div id="bookcafe_theme" class="menu_button margin0 interactable" tabindex="0" title="테마 보관함에서 고르기"><i class="fa-solid fa-swatchbook"></i></div>`);
+<div id="bookcafe_theme" class="menu_button margin0 interactable" tabindex="0" title="쇼케이스에서 고르기"><i class="fa-solid fa-swatchbook"></i></div>`);
 }
 
 addButtons();

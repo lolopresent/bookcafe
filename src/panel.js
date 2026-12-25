@@ -37,7 +37,7 @@ function h(tag, props = {}, ...kids) {
 }
 const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: name, title: label, 'aria-label': label, onclick });
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
-const say = (m, kind = 'success') => toastr[kind](m, W?.name || '테마 보관함');
+const say = (m, kind = 'success') => toastr[kind](m, W?.name || '쇼케이스');
 
 let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase;
 let themes = [], groups = [], order = [], fresh = [], query = '';

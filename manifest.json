@@ -1,9 +1,9 @@
 {
-    "display_name": "🎨 테마 보관함",
+    "display_name": "🎨 쇼케이스",
     "loading_order": 100,
     "js": "index.js",
     "author": "lolopresent",
-    "version": "2.3.1",
+    "version": "2.4.0",
     "homePage": "https://github.com/lolopresent/bookcafe",
     "auto_update": true
 }
