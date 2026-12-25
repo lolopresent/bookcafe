@@ -160,7 +160,7 @@ export function dyes(p, own, tone) {
         if (ac > .02) ac = clamp(ac * 1.25, .1, .16);
         const up = l < .78, a2 = up ? l + .2 : l - .34;
         const cloth = rgb(l, c, h), label = rgb(clamp(a2, .4, .93), up ? ac * .55 : ac, ah);
-        return { cloth, label, mid: label, ink: cloth, title: () => css(rgb(l < .6 ? .97 : .24, .045, h)), key: { l, c, h, ah, ac } };
+        return { cloth, label, mid: label, ink: cloth, title: () => css(rgb(l < .6 ? .98 : .17, .035, h)), key: { l, c, h, ah, ac } };
     }
     const cloth = rgb(l, c, h);
     if (ac > .02) ac = clamp(ac * .85, .07, .12);

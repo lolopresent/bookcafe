@@ -579,7 +579,7 @@ export async function open(shared) {
     dress();
     root.append(css, veil, peekBar);
     const [family, file, weight] = K.font, fontId = `bookcafe_font_${chosen()}`;
-    if (!document.getElementById(fontId)) document.head.append(h('style', { id: fontId, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}` }));
+    if (!document.getElementById(fontId)) document.head.append(h('style', { id: fontId, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}${K.bold ? `@font-face{font-family:"${family}";src:url("${here(K.bold)}") format("woff2");font-weight:700;font-display:swap}` : ''}` }));
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);
