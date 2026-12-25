@@ -1,6 +1,6 @@
 // ☕ 북카페 (bookcafe)
 // Only the buttons are added at start-up. The bookshelf (cafe.js, built from src/) is fetched once everything else is quiet.
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 let panel = null;
 let opening = false;
 const shared = { dirty: null };

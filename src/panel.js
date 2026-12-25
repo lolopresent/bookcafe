@@ -50,24 +50,23 @@ function dress() {
 }
 
 // ---------- one book ----------
+const dyed = new Map();
 function tint(b) {
-    const d = L.dyes(L.colors(b.t.look), S.settings().colors[b.t.name]), st = b.el.style;
-    st.setProperty('--c', `rgb(${d.cloth.join()})`);
-    st.setProperty('--a', `rgb(${d.label.join()})`);
-    st.color = d.title.cloth;
+    const own = S.settings().colors[b.t.name] || '', k = own + (b.t.look?.[0].join('|') || '');
+    if (!dyed.has(k)) { const d = L.dyes(L.colors(b.t.look), own); dyed.set(k, `${A.tonesCss(d)}color:${d.title.cloth};`); }
+    b.el.style.cssText = `${dyed.get(k)}width:${b.shape.w * 2}px;height:${b.shape.h * 2}px;${b.photo ? `--photo:url("${b.photo}")` : ''}`;
 }
 
 function drawCover(b) {
     const photo = S.settings().photos[b.t.name]?.[0];
+    b.photo = photo;
     b.el.classList.toggle('photo-spine', !!photo);
-    b.el.style.setProperty('--photo', photo ? `url("${photo}")` : 'none');
     tint(b);
 }
 
 function book({ t, shape }) {
     const el = h(`button.spine.${shape.kind}`, { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name }, h('b', {}, t.name), h('u'));
-    el.style.width = `${shape.w}px`; el.style.height = `${shape.h}px`;
-    const b = { t, el };
+    const b = { t, el, shape };
     if (S.settings().fav.includes(t.name)) el.classList.add('fav');
     if (t.name === S.current()) el.classList.add('now');
     if (picking?.has(t.name)) el.classList.add('picked');
@@ -152,7 +151,7 @@ async function draw(keepScroll = false) {
         // A divider never stands alone at the end of a board.
         if (row && left < A.CARD + 52 && g.items.length) { row.left = left; row = null; }
         put({ g }, A.CARD);
-        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w); }
+        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
     }
     if (row) row.left = left;
     const parts = document.createDocumentFragment();
@@ -160,7 +159,7 @@ async function draw(keepScroll = false) {
         const el = h('div.board');
         const fit = A.PROPS.filter(([, w]) => w + 10 <= x.left);
         x.prop = fit.length ? fit[(n * 5 + 2) % fit.length][0] : '';
-        x.full = false; x.books = [];
+        x.full = false;
         shelves.set(el, x);
         parts.append(el);
     });
@@ -168,45 +167,38 @@ async function draw(keepScroll = false) {
     for (let n = rows.length; n && n < 3; n++) parts.append(h('div.board', { innerHTML: `<span class="prop p-${A.PROPS[(n * 3) % A.PROPS.length][0]}"></span>` }));
     shelfCase.append(parts);
     listBox.scrollTop = keepScroll ? at : 0;
-    for (const el of shelves.keys()) watcher.observe(el);
+    fillAll();
 }
 
-const shelves = new Map(), queue = new Set();
-let watcher, filling = false;
-function watch() {
-    watcher?.disconnect();
-    shelves.clear(); queue.clear();
-    watcher = new IntersectionObserver(list => {
-        for (const e of list) {
-            const x = shelves.get(e.target);
-            if (!x) continue;
-            if (e.isIntersecting) { if (!x.full) queue.add(e.target); } else { queue.delete(e.target); if (x.full) empty(e.target, x); }
+const shelves = new Map(); // board -> what stands on it
+let filling = 0;
+function watch() { cancelAnimationFrame(filling); filling = 0; shelves.clear(); boards = []; }
+
+function fill(el, x) {
+    x.full = true;
+    el.replaceChildren(...x.things.map(o => o.g ? divider(o.g) : book(o).el), ...(x.prop ? [h(`span.prop.p-${x.prop}`)] : []));
+}
+const AHEAD = 2400; // px kept ready on both sides of the screen
+let boards = [], rowH = 216, topY = 0;
+/** Boards in view are filled at once. Those within a few screens follow one per frame, nearest first, and then stay. */
+function fillAll() {
+    boards = [...shelves];
+    if (!boards.length) return;
+    rowH = boards[0][0].offsetHeight; topY = shelfCase.offsetTop;
+    const at = listBox.scrollTop, tall = listBox.clientHeight;
+    boards.forEach(([el, x], i) => { const y = topY + i * rowH; if (y < at + tall && y + rowH > at) fill(el, x); });
+    more();
+}
+function more() {
+    if (filling) return;
+    filling = requestAnimationFrame(() => {
+        filling = 0;
+        const at = listBox.scrollTop, tall = listBox.clientHeight, mid = Math.floor((at + tall / 2 - topY) / rowH);
+        for (let d = 0; d * rowH < tall / 2 + AHEAD; d++) for (const i of [mid + d, mid - d]) {
+            const b = boards[i];
+            if (b && !b[1].full) { fill(...b); more(); return; }
         }
-        if (!filling && queue.size) fillNext();
-    }, { root: listBox, rootMargin: '900px 0px' });
-}
-function empty(row, x) {
-    x.full = false;
-    for (const b of x.books) {
-        const left = (books.get(b.t.name) || []).filter(o => o !== b);
-        left.length ? books.set(b.t.name, left) : books.delete(b.t.name);
-    }
-    row.replaceChildren();
-}
-/** One piece of shelf per frame, nearest to the screen first. */
-function fillNext() {
-    filling = true;
-    const mid = listBox.scrollTop + listBox.clientHeight / 2;
-    let row = null, best = Infinity;
-    for (const r of queue) { const d = Math.abs(r.offsetTop + r.offsetHeight / 2 - mid); if (d < best) { best = d; row = r; } }
-    queue.delete(row);
-    const x = row && shelves.get(row);
-    if (x && row.isConnected) {
-        x.full = true;
-        x.books = [];
-        row.replaceChildren(...x.things.map(o => { if (o.g) return divider(o.g); const b = book(o); x.books.push(b); return b.el; }), ...(x.prop ? [h(`span.prop.p-${x.prop}`)] : []));
-    }
-    if (queue.size) requestAnimationFrame(fillNext); else filling = false;
+    });
 }
 
 function sectionMenu(g, names) {
@@ -534,7 +526,7 @@ function progress(text) {
 function close() {
     if (root.querySelector('.busy')) return;
     job++; // stop drawing
-    watcher?.disconnect(); shelves.clear(); queue.clear();
+    watch();
     removeEventListener('resize', onSize);
     host.remove();
     document.removeEventListener('keydown', onKey, true);
@@ -559,6 +551,7 @@ export async function open(shared) {
     const css = h('style', { textContent: artCss + panelCss.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`) });
 
     listBox = h('div.list', {}, h('div.none', {}, '테마를 가져오는 중이에요.'));
+    listBox.addEventListener('scroll', more, { passive: true });
     let timer;
     searchBox = h('input', { placeholder: '이름 찾기', type: 'text', 'aria-label': '테마 이름 찾기', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { query = searchBox.value.trim(); draw(); }, 180); } });
     const picked = f => () => f([...picking]);

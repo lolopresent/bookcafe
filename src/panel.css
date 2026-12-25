@@ -47,19 +47,25 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .case { flex: 1 0 auto; position: relative; padding: 0 20px 100px; background: var(--row) 0 0 / 320px var(--rh); image-rendering: pixelated; }
 .case::before, .case::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 14px; background: var(--post) 0 0 / 14px var(--rh); image-rendering: pixelated; pointer-events: none; }
 .case::after { left: auto; right: 0; transform: scaleX(-1); }
-.board { height: var(--rh); padding-bottom: 20px; display: flex; align-items: flex-end; contain: layout style; }
+.board { height: var(--rh); padding-bottom: 20px; display: flex; align-items: flex-end; contain: strict; }
 .prop { margin: 0 auto 0 auto; flex: none; background-size: 100% 100%; image-rendering: pixelated; pointer-events: none; }
 .note { margin: 24px auto; max-width: 340px; padding: 18px; text-align: center; background: var(--face); display: grid; gap: 14px; justify-items: center; word-break: keep-all; box-shadow: 0 -2px var(--line), 0 2px var(--line), -2px 0 var(--line), 2px 0 var(--line); }
 
-/* A plain cloth spine: one light, one shade, one accent. Drawn by the browser alone, so shelves cost next to nothing. */
-.spine { --lit: linear-gradient(90deg, rgba(20,8,16,.62) 2px, rgba(20,8,16,.12) 2px 4px, rgba(255,250,235,.26) 4px 8px, transparent 8px calc(100% - 8px), rgba(20,8,16,.16) calc(100% - 8px) calc(100% - 4px), rgba(20,8,16,.34) calc(100% - 4px) calc(100% - 2px), rgba(20,8,16,.66) calc(100% - 2px)), linear-gradient(rgba(20,8,16,.5) 2px, rgba(255,250,235,.3) 2px 4px, transparent 4px calc(100% - 4px), rgba(20,8,16,.4) calc(100% - 4px));
-  position: relative; flex: none; contain: layout style; background: var(--lit), var(--band), var(--c); }
-.head { --band: linear-gradient(transparent 12px, var(--a) 12px 22px, transparent 22px); }
-.foot { --band: linear-gradient(transparent calc(100% - 24px), var(--a) calc(100% - 24px) calc(100% - 14px), transparent calc(100% - 14px)); }
-.lines { --band: linear-gradient(transparent 12px, var(--a) 12px 14px, transparent 14px calc(100% - 16px), var(--a) calc(100% - 16px) calc(100% - 14px), transparent calc(100% - 14px)); }
-.spine b { position: absolute; inset: 24px 4px; display: block; writing-mode: vertical-rl; font: 400 12px/16px var(--px); text-align: center; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; width: max-content; max-width: calc(100% - 8px); margin: 0 auto; }
-.foot b { top: 10px; bottom: 28px; } .head b { top: 26px; bottom: 10px; } .lines b { top: 18px; bottom: 20px; }
-.photo-spine { background: var(--lit), var(--photo) 50% / cover no-repeat, var(--c); } .photo-spine b { background: var(--c); min-width: 20px; }
+/* One dot is 2px. From the top layer down: bands, head and tail, cloth, and an outline with cut corners. */
+.spine { position: relative; flex: none; contain: layout style;
+  --cols: linear-gradient(90deg, var(--c2) 2px, var(--c4) 2px 4px, var(--c5) 4px 6px, var(--c4) 6px 8px, var(--c3) 8px calc(100% - 8px), var(--c2) calc(100% - 8px) calc(100% - 4px), var(--c1) calc(100% - 4px));
+  --acc: linear-gradient(90deg, var(--a2) 2px, var(--a4) 2px 8px, var(--a3) 8px calc(100% - 8px), var(--a2) calc(100% - 8px) calc(100% - 4px), var(--a1) calc(100% - 4px));
+  --line: linear-gradient(var(--c0), var(--c0)); --w: calc(100% - 4px);
+  background: var(--band), linear-gradient(var(--c5), var(--c5)) 6px 2px / calc(100% - 14px) 2px, linear-gradient(var(--c2), var(--c2)) 2px 6px / var(--w) 2px, linear-gradient(var(--c1), var(--c1)) 2px calc(100% - 2px) / var(--w) 4px,
+    var(--cloth, var(--cols)) 2px 2px / var(--w) calc(100% - 4px), var(--line) 0 100% / 100% calc(100% - 4px), var(--line) 50% 100% / var(--w) calc(100% - 2px), var(--line) 50% 0 / calc(100% - 8px) 100%;
+  background-repeat: no-repeat; }
+.head { --band: var(--acc) 2px 14px / var(--w) 12px, var(--acc) 2px calc(100% - 12px) / var(--w) 2px; }
+.foot { --band: var(--acc) 2px calc(100% - 14px) / var(--w) 12px, var(--acc) 2px 12px / var(--w) 2px; }
+.lines { --band: var(--acc) 2px 12px / var(--w) 2px, var(--acc) 2px 16px / var(--w) 2px, var(--acc) 2px calc(100% - 16px) / var(--w) 2px, var(--acc) 2px calc(100% - 12px) / var(--w) 2px; }
+.photo-spine { box-shadow: inset 0 0 0 2px var(--c0); background: var(--band), linear-gradient(90deg, transparent 2px, rgba(255,250,235,.28) 2px 8px, transparent 8px calc(100% - 8px), rgba(10,4,10,.3) calc(100% - 8px)) 2px 2px / var(--w) calc(100% - 4px), var(--photo) 50% / cover, var(--c0); background-repeat: no-repeat; }
+.spine b { position: absolute; left: 0; right: 2px; top: 26px; bottom: 18px; margin: 0 auto; width: max-content; max-width: calc(100% - 8px); writing-mode: vertical-rl; font: 400 12px/16px var(--px); text-align: center; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.head b { top: 28px; bottom: 16px; } .foot b { top: 16px; bottom: 28px; } .lines b { top: 20px; bottom: 20px; }
+.photo-spine b { min-width: 20px; background: var(--c3); }
 .spine u { display: none; position: absolute; left: calc(50% - 11px); top: -20px; width: 22px; height: 14px; background: var(--gold); clip-path: polygon(0 0,100% 0,100% 28%,82% 28%,82% 57%,64% 57%,64% 100%,36% 100%,36% 57%,18% 57%,18% 28%,0 28%); }
 .now { transform: translateY(-8px); } .now u { display: block; }
 .fav::before { content: ""; position: absolute; right: 7px; top: -8px; width: 8px; height: 34px; background: #d8404a; box-shadow: inset 2px 0 #ff8a7a, inset -2px 0 #8a1c34; clip-path: polygon(0 0,100% 0,100% 100%,75% 100%,75% 94%,25% 94%,25% 100%,0 100%); z-index: 1; }
