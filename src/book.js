@@ -2,8 +2,8 @@
 import * as A from './art.js';
 import css from './book.css';
 const ROW = 216; // --rh in book.css
-/** Latin letters and digits stand upright, one below the other. Everything else follows the vertical line by itself. */
-const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h('span', {}, x) : x);
+/** Latin letters and digits stand upright, one below the other; a two-digit number sits side by side. Everything else follows the vertical line by itself. */
+const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h(/^\d\d$/.test(x) ? 'span.two' : /^\d+$/.test(x) ? 'span.num' : 'span', {}, x) : x);
 export default ({ h, L, here }) => ({
     css: () => css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`),
     tone: 'cloth',

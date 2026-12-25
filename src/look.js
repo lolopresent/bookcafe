@@ -155,12 +155,15 @@ export function dyes(p, own, tone) {
         c = c > .012 ? clamp(c * .8, .06, .095) * (1 - pale * .35) : c;
         l = .825 + pale * .115;
     }
-    if (tone === 'cloth') { // cloth-bound books: the same hues, but fuller and deeper than pastel
-        if (!own) { const pale = clamp((l - .825) / .115, 0, 1); l = .69 + pale * .19; c = c > .012 ? clamp(c * 1.5, .085, .135) * (1 - pale * .45) : c; }
-        if (ac > .02) ac = clamp(ac * 1.25, .1, .16);
-        const up = l < .78, a2 = up ? l + .2 : l - .34;
-        const cloth = rgb(l, c, h), label = rgb(clamp(a2, .4, .93), up ? ac * .55 : ac, ah);
-        return { cloth, label, mid: label, ink: cloth, title: () => css(rgb(l < .6 ? .98 : .17, .035, h)), key: { l, c, h, ah, ac } };
+    if (tone === 'cloth') { // book covers: the same hues as strong pigments, deep for dark themes and bright for light ones
+        if (!own) {
+            const pale = clamp((l - .825) / .115, 0, 1), sun = Math.cos((h - 100) * Math.PI / 180); // yellow is only yellow when bright, blue only blue when deep
+            if (c > .012) { l = .5 + pale * .27 + sun * .075; c = .175 - pale * .02; } else l = .36 + pale * .56;
+        }
+        // The bands: the accent as pale foil on deep covers, as dark leather on bright ones.
+        const deep = l < .68, near = Math.abs(((ah - h + 540) % 360) - 180) < 35, foil = near || ac < .02;
+        const cloth = rgb(l, c, h), label = deep ? rgb(.88, foil ? .09 : .11, foil ? 88 : ah) : rgb(.4, ac < .02 ? .05 : .13, foil ? h : ah);
+        return { cloth, label, mid: label, ink: cloth, title: () => css(deep ? rgb(.975, .025, 88) : rgb(.18, .04, h)), key: { l, c, h, ah, ac } };
     }
     const cloth = rgb(l, c, h);
     if (ac > .02) ac = clamp(ac * .85, .07, .12);
