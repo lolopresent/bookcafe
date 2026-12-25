@@ -31,3 +31,9 @@
   .seeking .unseek { display: grid; place-items: center; width: 42px; height: 38px; }
 }
 @media (max-width: 420px) { .tools { gap: 5px; padding-left: 8px; padding-right: 8px; } .tools .tabs button { font-size: 13px; padding: 0 1px; } .tools .tone { padding: 0 6px 0 8px; font-size: 13px; gap: 2px; } .tools .seek, .tools .looks { width: 34px; } }
+/* Very small phones: the tabs get a row of their own, so their names never touch. */
+@media (max-width: 379px) {
+  .tools { flex-wrap: wrap; } .tools .tabs, .tools.seeking .tabs { display: flex; order: 1; flex: 1 0 100%; }
+  .tools .find, .tools.seeking .find { display: flex; flex: 1; max-width: none; margin-left: 0; padding-right: 8px; } .tools .seek, .tools.seeking .unseek { display: none; }
+  .tools.seeking .tone, .tools.seeking .looks { display: inline-flex; }
+}

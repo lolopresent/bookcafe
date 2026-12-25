@@ -37,7 +37,7 @@ function h(tag, props = {}, ...kids) {
 }
 const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: name, title: label, 'aria-label': label, onclick });
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
-const say = (m, kind = 'success') => toastr[kind](m, W?.name || '쇼케이스');
+const say = (m, kind = 'success') => toastr[kind](m, W?.name || '테마 쇼케이스');
 
 let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase, tools, toneBox, toneText, tonePick;
 let themes = [], groups = [], order = [], fresh = [], query = '';
@@ -123,10 +123,10 @@ function darkTheme({ look }) {
     return shades.get(look);
 }
 /** Dark or light only: one button beside the tabs. The phone's own picker opens when it is touched. */
-const TONES = [['', '전체'], ['dark', '어두운'], ['light', '밝은']];
+const TONES = [['', '전체'], ['dark', '다크'], ['light', '라이트']];
 function toneButton() {
     toneText = h('span');
-    tonePick = h('select', { 'aria-label': '어두운 테마, 밝은 테마 골라 보기', onchange: () => { tone = tonePick.value; draw(); } });
+    tonePick = h('select', { 'aria-label': '다크 테마, 라이트 테마 골라 보기', onchange: () => { tone = tonePick.value; draw(); } });
     return toneBox = h('label.plain.tone', {}, toneText, h('span', { icon: 'down' }), tonePick);
 }
 function toneState() {
@@ -209,7 +209,7 @@ function lay(where) {
     if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
         shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
-    } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '어두운' : '밝은'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
+    } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '다크' : '라이트'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
     const { rows, style, css } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });

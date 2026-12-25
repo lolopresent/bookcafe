@@ -100,7 +100,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
   background: linear-gradient(var(--cap), var(--cap)) 2px 4px / var(--w) calc(var(--cut) - 6px), linear-gradient(var(--capl), var(--capl)) 4px 2px / calc(100% - 8px) 2px, linear-gradient(var(--capd), var(--capd)) 2px calc(var(--cut) - 4px) / var(--w) 2px, linear-gradient(var(--o), var(--o)) 2px calc(var(--cut) - 2px) / var(--w) 2px,
     linear-gradient(90deg, #fdeccb calc(100% - 4px), #d9b98a 0) 2px var(--cut) / var(--w) calc(100% - var(--cut) - 2px), linear-gradient(var(--o), var(--o)) 0 100% / 100% calc(100% - 4px), linear-gradient(var(--o), var(--o)) 50% 0 / calc(100% - 8px) 8px;
   background-repeat: no-repeat; }
-:host(.night) { --cap: #ffc24a; --capl: #ffe9a6; --capd: #cf8a26; --capi: #2a1410; }
+:host(.night) { --cap: #d3432f; --capl: #ff9478; --capd: #8f2a1c; --capi: #ffffff; }
 :host(.day) { --cap: #cf4a33; --capl: #f58d70; --capd: #96301f; --capi: #fff8e8; }
 .card-tab b { position: absolute; left: 0; right: 0; font: 400 12px/28px var(--px); }
 .card-tab small { position: absolute; left: 0; right: 0; text-align: center; font: 400 12px/1 var(--px); }
