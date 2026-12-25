@@ -53,19 +53,32 @@ export default ({ h }) => ({
     },
     head: g => h('button.sign', {}, h('b', {}, g.title), h('small', {}, `${g.items.length}개`), h('span', { icon: 'more' })),
     hero: (name, more) => [h('p', {}, '지금 쓰는 테마'), h('h2', {}, name), more],
-    layout({ groups, view, width }) {
+    pack(g, minis) {
+        const badge = h('small');
+        return { badge, el: h('button.pack', {}, h('span.box', {}, h('span.cap', {}, h('b', {}, g.title), badge), h('span.tray', {}, minis.map(d => h('i', { style: d }))))) };
+    },
+    layout({ groups, recent, view, width, open, flat }) {
         const wide = width - 14, cols = Math.max(3, Math.floor(wide / (wide < 480 ? 88 : 104))), cell = Math.floor(wide / cols), w = cell - 8, tall = Math.round(w * 1.14) + 7, rows = [];
         const title = g => rows.push({ cls: 'aisle', high: 44, things: [{ g }] });
         const chips = list => { for (let i = 0; i < list.length; i += cols) rows.push({ cls: 'cells', high: tall + 12, things: list.slice(i, i + cols) }); };
         const plain = g => g.items.map(t => ({ t }));
-        if (view === 'name') { // one long run; the first chip of each letter wears a tag
+        const per = Math.max(2, Math.floor(wide / 186));
+        if (recent) { title(recent); chips(plain(recent).slice(0, cols)); }
+        if (!flat) { // cases in rows; the open one spills its chips right below its row
+            if (recent) rows.push({ cls: 'gap', high: 12, things: [] });
+            for (let i = 0; i < groups.length; i += per) {
+                const row = groups.slice(i, i + per), g = row.find(g => g.title === open);
+                rows.push({ cls: 'packs', high: 112, things: row.map(g => ({ pack: g })) });
+                if (g) { title(g); chips(plain(g)); rows.push({ cls: 'gap.end', high: 20, things: [] }); }
+            }
+        } else if (view === 'name') { // search results: one run; the first chip of each letter wears a tag
             const isNew = groups[0]?.isNew, rest = isNew ? groups.slice(1) : groups;
             const cells = rest.flatMap(g => g.items.map((t, i) => ({ t, tag: i ? '' : g.title })));
             if (isNew) { title(groups[0]); chips(plain(groups[0])); if (cells.length) title({ title: '모든 테마', items: cells.map(c => c.t) }); }
             chips(cells);
         } else for (const g of groups) { title(g); chips(plain(g)); }
-                // One rule for all chips. As a CSS variable the picture's long address would be handed down to every single element.
+        // One rule for all chips. As a CSS variable the picture's long address would be handed down to every single element.
         const rule = page => `.chip::after{background-image:${plate(w, tall, page)}}`;
-        return { rows, style: `--cell:${cell}px;--j:${tall}px;--in:${Math.floor((width - cell * cols) / 2)}px`, css: `${rule('#e2e9e6')}:host(.night) ${rule('#171d1f')}` }; // the page colours are --floor in chip.css
+        return { rows, style: `--cell:${cell}px;--j:${tall}px;--in:${Math.floor((width - cell * cols) / 2)}px;--per:${per}`, css: `${rule('#e2e9e6')}:host(.night) ${rule('#171d1f')}` }; // the page colours are --floor in chip.css
     },
 });

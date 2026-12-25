@@ -45,6 +45,9 @@ let picking = null; // Set of names while choosing several
 let undoTo = null, unsavedOk = false;
 let job = 0; // a newer drawing cancels an older one
 const books = new Map();
+const packs = new Map(); // closed cases on screen: group title -> what needs refreshing
+const unfolded = new Map(); // which case is open in each view
+let tone = ''; // '', 'dark' or 'light'
 
 // ---------- day or night ----------
 function dress() {
@@ -86,6 +89,52 @@ function heading(g) {
     el.onclick = () => picking ? pick(new Set([...picking, ...names])) : sectionMenu(g, names);
     return el;
 }
+/** A case that holds a whole group. A tap opens it below its own row, and closes the one that was open. */
+function pack(g) {
+    const n = g.items.length, few = [...new Set([0, 1, 2, 3].map(i => Math.round(i * (n - 1) / 3)))].filter(i => i >= 0 && i < n);
+    const { el, badge } = K.pack(g, few.map(i => dye(g.items[i])));
+    el.setAttribute('aria-expanded', openTitle() === g.title);
+    el.onclick = () => toggle(g.title);
+    el.oncontextmenu = e => { e.preventDefault(); sectionMenu(g, g.items.map(t => t.name)); };
+    const p = { g, el, badge, names: new Set(g.items.map(t => t.name)) };
+    packs.set(g.title, p); packState(p);
+    return el;
+}
+function packState({ g, el, badge, names }) {
+    const got = picking ? [...picking].filter(n => names.has(n)).length : 0, on = names.has(S.current());
+    badge.textContent = got ? `${got}개 고름` : on ? '쓰는 중' : `${g.items.length}개`;
+    el.classList.toggle('hot', !!got || on);
+}
+const openTitle = () => groups.length === 1 ? groups[0].title : unfolded.get(S.view());
+function toggle(title) {
+    const top = () => { const b = boards.find(([, x]) => x.things.some(o => o.pack?.title === title)); return b ? b[1].y : 0; };
+    const seen = top() - listBox.scrollTop, opening = openTitle() !== title;
+    unfolded.set(S.view(), opening ? title : null);
+    // What was tapped stays under the finger, unless its contents would open out of sight.
+    lay(() => { const y = top(); return opening ? Math.max(y - seen, Math.min(y - 8, y + 300 - listBox.clientHeight)) : y - seen; });
+    packs.get(title)?.el.focus({ preventScroll: true });
+}
+
+const shades = new WeakMap(); // read once per theme
+/** Pale letters mean a dark theme. null: its colours are not known yet. */
+function darkTheme({ look }) {
+    if (!look?.[0]?.[0]) return null;
+    if (!shades.has(look)) shades.set(look, L.light(L.colors(look).text) >= .5);
+    return shades.get(look);
+}
+function toneBar() {
+    const n = { '': themes.length, dark: themes.filter(t => darkTheme(t) === true).length, light: themes.filter(t => darkTheme(t) === false).length };
+    return h('div.tones', { role: 'group', 'aria-label': '밝기로 거르기' }, [['', '전체'], ['dark', '어두운'], ['light', '밝은']].map(([v, label]) =>
+        h('button', { 'aria-pressed': tone === v, onclick: () => { tone = v; draw(); } }, h('span', {}, label), h('small', {}, String(n[v])))));
+}
+/** The last few used, except the running one. Not repeated where the whole list is shown already. */
+function recentGroup() {
+    if (query || S.view() === 'mine') return null;
+    const by = new Map(themes.map(t => [t.name, t]));
+    const items = S.settings().recent.filter(n => n !== S.current()).map(n => by.get(n)).filter(t => t && inTone(t)).slice(0, 4);
+    return items.length ? { title: '최근에 쓴 테마', short: '최근', recent: true, items } : null;
+}
+const inTone = t => !tone || darkTheme(t) === (tone === 'dark');
 function drawHero() {
     const name = S.current();
     hero.replaceChildren(...K.hero(name || '없음', themes.some(t => t.name === name) ? h('button.plain', { onclick: () => detail(name) }, '그림 바꾸기') : ''));
@@ -122,7 +171,7 @@ async function arrange() {
         out = [...m].map(([title, items]) => ({ title, items })).sort((a, b) => rank(a.title) - rank(b.title) || L.sorter.compare(a.title, b.title));
     }
     if (fresh.length) out.unshift({ title: '방금 올린 테마', isNew: true, items: pull(fresh) });
-    if (words.length) out = out.map(g => ({ ...g, items: g.items.filter(pass) })).filter(g => g.items.length);
+    if (words.length || tone) out = out.map(g => ({ ...g, items: g.items.filter(t => pass(t) && inTone(t)) })).filter(g => g.items.length);
     return out;
 }
 
@@ -135,26 +184,33 @@ async function draw(keepScroll = false) {
     if (mine !== job) return;
     groups = next;
     order = [...new Set(groups.flatMap(g => g.items.map(t => t.name)))];
-    books.clear(); watch();
+    if (fresh.length && fresh !== shownFresh) { shownFresh = fresh; unfolded.set(S.view(), '방금 올린 테마'); }
     room.querySelector('h1 small').textContent = `${themes.length}개`;
+    lay(() => keepScroll ? at : 0);
+}
+let shownFresh;
+
+/** Puts the groups on screen. `where` gives the scroll position once every row has its place. */
+function lay(where) {
+    books.clear(); packs.clear(); watch();
     hero = h('div.hero', { hidden: !!query });
     shelfCase = h('div.case');
-    listBox.replaceChildren(hero, shelfCase);
+    listBox.replaceChildren(hero, toneBar(), shelfCase);
     drawHero();
     if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
         shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
-    } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
+    } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '어두운' : '밝은'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
-    const { rows, style, css } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth });
+    const { rows, style, css } = K.layout({ groups, recent: groups.length ? recentGroup() : null, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
     shelfCase.style.cssText = style;
     if (css) shelfCase.append(h('style', { textContent: css }));
     const parts = document.createDocumentFragment();
     let y = shelfCase.offsetTop;
     for (const x of rows) { const el = h(`div.${x.cls}`); x.y = y; y += x.high; boards.push([el, x]); parts.append(el); }
     shelfCase.append(parts);
-    listBox.scrollTop = keepScroll ? at : 0;
+    listBox.scrollTop = where();
     fillAll();
 }
 
@@ -162,7 +218,7 @@ let filling = 0, boards = []; // [element, what goes in it], top to bottom
 function watch() { cancelAnimationFrame(filling); filling = 0; boards = []; }
 function fill([el, x]) {
     x.full = true;
-    el.replaceChildren(...x.things.map(o => o.g ? heading(o.g) : book(o)), ...(x.extra ? [h(`span.${x.extra}`)] : []));
+    el.replaceChildren(...x.things.map(o => o.pack ? pack(o.pack) : o.g ? heading(o.g) : book(o)), ...(x.extra ? [h(`span.${x.extra}`)] : []));
 }
 const AHEAD = 2000; // px kept ready on both sides of the screen
 /** Rows in view are filled at once. Those within a few screens follow one per frame, nearest first, and then stay. */
@@ -221,6 +277,7 @@ function markNow() {
     root.querySelectorAll('.now').forEach(e => e.classList.remove('now'));
     drawHero();
     eachBook(S.current(), b => b.el.classList.add('now'));
+    packs.forEach(packState);
 }
 
 function change(name) {
@@ -255,7 +312,7 @@ function peek(name) {
     const settle = () => { if (at >= 0 && order[at] !== S.current()) { clearTimeout(flipTimer); change(order[at]); } };
     const finish = f => () => { settle(); f(); };
     peekBar.replaceChildren(h('div.line', {}, ico('left', '이전 테마', () => flip(-1)), title, like, ico('more', '이름·그림 바꾸기', async () => { const n = title.textContent; await settle(); await detail(n); if (root && !peekBar.hidden && S.current() !== n) { peekBar.hidden = true; room.parentNode.hidden = false; } }), ico('right', '다음 테마', () => flip(1))),
-        h('div.acts', {}, undo, h('button.plain', { onclick: finish(() => { peekBar.hidden = true; room.parentNode.hidden = false; }) }, W.back), h('button.main', { onclick: finish(close) }, '이걸로 할게요')));
+        h('div.acts', {}, undo, h('button.plain', { onclick: finish(() => { peekBar.hidden = true; room.parentNode.hidden = false; const y = listBox.scrollTop; lay(() => y); }) }, W.back), h('button.main', { onclick: finish(close) }, '이걸로 할게요')));
     peekBar.hidden = false;
 }
 
@@ -275,6 +332,7 @@ function togglePick(name) {
     countPick();
 }
 function countPick() {
+    packs.forEach(packState);
     if (!picking) return;
     pickBar.querySelector('strong').textContent = picking.size ? `${picking.size}개 골랐어요` : '테마를 눌러 고르세요';
     pickBar.querySelectorAll('button').forEach(b => { b.disabled = !picking.size; });
@@ -519,7 +577,7 @@ function close() {
     host.remove();
     document.removeEventListener('keydown', onKey, true);
     books.clear(); listBox.replaceChildren();
-    fresh = []; query = ''; undoTo = null; picking = null;
+    fresh = []; query = ''; undoTo = null; picking = null; tone = ''; packs.clear();
 }
 function onKey(e) {
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -621,7 +679,7 @@ export async function open(shared) {
             if (!changed) return;
             const fresh_ = new Map(S.list().map(t => [t.name, t.look]));
             themes.forEach(t => { t.look = fresh_.get(t.name) || t.look; });
-            if (['series', 'color'].includes(S.view())) draw(true); else { for (const l of books.values()) l.forEach(tint); drawHero(); }
+            draw(true);
         }).catch(e => { console.warn('[bookcafe]', e); if (news && host?.isConnected) count.textContent = `${themes.length}개`; });
     } catch (e) { host.remove(); removeEventListener('resize', onSize); document.removeEventListener('keydown', onKey, true); throw e; }
 }
