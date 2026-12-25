@@ -1,7 +1,7 @@
 // The bookshelf screen. It lives in a shadow root, so a theme's Custom CSS can never break it.
 const V = new URL(import.meta.url).search;
 const [S, L, A] = await Promise.all(['store', 'look', 'art'].map(f => import(`./${f}.js${V}`)));
-const FONT = 'https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri11-Bold.woff2';
+const FONT = new URL(`./font/cafe.woff2${V}`, import.meta.url).href;
 
 const I = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
@@ -46,14 +46,18 @@ function dress() {
 
 // ---------- one book ----------
 function tint(b, p) {
-    const c = L.inks(p);
-    b.el.style.setProperty('--c', c.cloth); b.el.style.setProperty('--t', c.ink); b.el.style.setProperty('--q', c.foil);
+    const d = L.dyes(p);
+    A.paintSpine(b.cloth, b.shape, d, b.photo);
+    b.el.style.color = d.title[b.photo ? 'cloth' : A.surface(b.shape.kind)];
+    if (b.photo) b.title.style.background = `rgb(${d.cloth.join()})`;
 }
 
 function drawCover(b) {
     const photo = S.settings().photos[b.t.name]?.[0];
-    b.el.classList.toggle('photo-spine', !!photo);
-    b.el.style.setProperty('--photo', photo ? `url("${photo}")` : 'none');
+    b.photo = !!photo;
+    b.el.classList.toggle('photo-spine', b.photo);
+    b.el.style.backgroundImage = photo ? `url("${photo}")` : '';
+    b.title.style.background = '';
     tint(b, L.quick(b.t));
     if (b.t.custom_css) { waiting.push(b); work(); }
 }
@@ -72,10 +76,12 @@ function work() {
     });
 }
 
-function book({ t, size }) {
-    const el = h(`button.spine.s${size}`, { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name },
-        h('b', {}, t.name), h(`i.i-${A.pick(t.name, L.key(t.name))}`), h('u'));
-    const b = { t, el };
+function book({ t, shape }) {
+    const cloth = h('canvas'), title = h('b', {}, t.name);
+    title.style.cssText = `top:${shape.top}px;height:${shape.h * 2 - shape.top - shape.end}px`;
+    const el = h('button.spine', { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name }, cloth, title, h('u'));
+    el.style.width = `${shape.w * 2}px`; el.style.height = `${shape.h * 2}px`;
+    const b = { t, el, shape, cloth, title };
     if (S.settings().fav.includes(t.name)) el.classList.add('fav');
     if (t.name === S.current()) el.classList.add('now');
     if (picking?.has(t.name)) el.classList.add('picked');
@@ -147,7 +153,7 @@ async function draw(keepScroll = false) {
         // A divider never stands alone at the end of a board.
         if (row && left < A.CARD + 52 && g.items.length) { row.left = left; row = null; }
         put({ g }, A.CARD);
-        for (const t of g.items) { const size = A.size(t.name); put({ t, size }, A.WIDTH[size]); }
+        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
     }
     if (row) row.left = left;
     const parts = document.createDocumentFragment();
@@ -551,7 +557,7 @@ export async function open(version) {
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
     root.append(...css, veil, peekBar);
-    if (!document.getElementById('bookcafe_font')) document.head.append(h('style', { id: 'bookcafe_font', textContent: `@font-face{font-family:"Galmuri Cafe";font-weight:400 700;font-display:swap;src:url(${FONT}) format("woff2")}` }));
+    if (!document.getElementById('bookcafe_font')) document.head.append(h('style', { id: 'bookcafe_font', textContent: `@font-face{font-family:"Galmuri Cafe";font-display:swap;src:url(${FONT}) format("woff2")}` }));
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);

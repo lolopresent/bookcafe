@@ -1,6 +1,6 @@
 // ☕ 북카페 (bookcafe)
 // Only the buttons are added at start-up. The bookshelf itself is downloaded when it is first opened.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 let panel = null;
 let opening = false;
 

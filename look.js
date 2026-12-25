@@ -78,26 +78,35 @@ const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= .03928 ? v / 12.92
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 const mix = (a, b, k) => a.map((v, i) => Math.round(v * (1 - k) + b[i] * k));
 
-/** Cloth, lettering and foil for a book's spine, taken from the theme and kept readable. */
-export function inks(p) {
+const toHsl = ([r, g, b]) => {
+    r /= 255; g /= 255; b /= 255;
+    const x = Math.max(r, g, b), n = Math.min(r, g, b), k = x - n, m = (x + n) / 2;
+    const h = !k ? 0 : x === r ? ((g - b) / k + 6) % 6 : x === g ? (b - r) / k + 2 : (r - g) / k + 4;
+    return [h * 60, k ? k / (1 - Math.abs(2 * m - 1)) : 0, m];
+};
+const fromHsl = ([h, s, m]) => { const a = s * Math.min(m, 1 - m); return [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return Math.round(255 * (m - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Dyes for a spine: the theme's hues, calmed down to what cloth and leather look like. */
+export function dyes(p) {
     const under = light(p.text) > .5 ? [32, 32, 38] : [247, 246, 244];
-    // On a gradient the title sits at the top, so its first colour is what counts.
+    // A gradient counts by its first colour.
     const first = /gradient\(/.test(p.chat) ? p.chat.match(/rgba?\([^)]*\)|#[\da-f]{3,8}/i)?.[0] || '' : p.chat;
     const bg = over(rgba(first), under) || under;
-    let t = over(rgba(p.text), bg) || (lum(bg) > .3 ? [30, 30, 30] : [235, 235, 235]);
-    const end = lum(bg) > .3 ? [0, 0, 0] : [255, 255, 255];
-    for (let i = 0; i < 8 && contrast(t, bg) < 4.5; i++) t = mix(t, end, .25);
     const chroma = c => Math.max(...c) - Math.min(...c);
-    // The cloth takes the liveliest surface of the theme; a grey one borrows a little of the accent.
     const sides = [first, p.user, p.bot, p.bar].map(c => over(rgba(c), bg)).filter(Boolean);
-    let cloth = sides.reduce((a, c) => chroma(c) > chroma(a) + 6 ? c : a, bg);
-    const quote = over(rgba(p.quote), bg) || t;
-    if (chroma(cloth) < 40) cloth = mix(cloth, quote, lum(cloth) > .5 ? .22 : .3);
-    const dark = lum(cloth) < .2, edge = dark ? [255, 250, 238] : [20, 12, 16];
-    let ink = t, foil = quote;
-    for (let i = 0; i < 9 && contrast(ink, cloth) < 5; i++) ink = mix(ink, edge, .25);
-    for (let i = 0; i < 9 && contrast(foil, cloth) < 2.4; i++) foil = mix(foil, dark ? [255, 214, 120] : [70, 30, 20], .2);
-    return { cloth: css(cloth), ink: css(ink), foil: css(foil) };
+    const quote = over(rgba(p.quote), bg) || [200, 160, 110], em = over(rgba(p.em), bg) || quote;
+    let base = sides.reduce((a, c) => chroma(c) > chroma(a) + 6 ? c : a, bg);
+    if (chroma(base) < 24) base = mix(base, chroma(quote) > chroma(em) ? quote : em, .3);
+    let [h, s, m] = toHsl(base);
+    const pale = lum(bg) > .45;
+    const cloth = fromHsl([h, clamp(s, .12, pale ? .36 : .5), pale ? clamp(m, .62, .76) : clamp(m, .2, .4)]);
+    const [qh, qs] = toHsl(chroma(quote) > 20 ? quote : em);
+    // The second colour stays clearly darker or lighter than the cloth.
+    const label = fromHsl([qh, clamp(qs, .15, .48), pale ? .36 : lum(cloth) < .06 ? .34 : .17]);
+    const foil = pale ? mix(fromHsl([qh, .5, .3]), [120, 72, 28], .5) : mix([232, 194, 112], fromHsl([qh, clamp(qs, 0, .7), .7]), .25);
+    const on = c => { let t = lum(c) > .22 ? mix([44, 22, 22], c, .08) : mix([250, 236, 204], c, .06); return css(t.map(Math.round)); };
+    return { cloth, label, foil, title: { cloth: on(cloth), label: on(label), paper: 'rgb(62,32,26)' } };
 }
 
 export function light(color) {
