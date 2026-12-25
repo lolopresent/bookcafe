@@ -135,17 +135,19 @@ export function dyes(p, own) {
     // The accent keeps its hue and only moves in lightness until it stands clear of the cloth.
     if (Math.abs(al - l) < .2) al = l > .6 ? l - .24 : l + .24;
     const label = rgb(clamp(al, .34, .86), ac, ah);
-    const foil = rgb(l > .62 ? Math.min(al, .5) : Math.max(al, .76), ac * .9, ah);
-    const foilOn = lum(label) > .3 ? rgb(.32, Math.min(.06, c + .02), h) : rgb(.9, .06, 88);
+    // A step between the two, for the smaller shape on the sleeve.
+    const mid = rgb((l * .45 + clamp(al, .34, .86) * .55), Math.max(ac * .7, c), ac > .03 ? ah : h);
+    // The name keeps the hue of the chip and always reads clearly on it.
+    const dark = rgb(.2, Math.min(c, .05), h), light = rgb(.97, Math.min(c, .02), h);
+    const ink = contrast(dark, cloth) > contrast(light, cloth) ? dark : light;
     const text = accents[accents.length - 1] || [240, 230, 210];
-    const letter = s => {
-        const up = lum(s) < .2;
+    const title = () => { // the theme's own text colour, moved until it reads well on the cloth
+        const up = lum(cloth) < .2;
         let t = text;
-        for (let i = 0; i < 10 && contrast(t, s) < 5; i++) t = mix(t, up ? [255, 252, 244] : [26, 16, 20], .3);
+        for (let i = 0; i < 10 && contrast(t, cloth) < 5; i++) t = mix(t, up ? [255, 252, 244] : [26, 16, 20], .3);
         return css(t);
     };
-    const paper = rgb(.93, .03, l > .85 ? h : 85);
-    return { cloth, label, foil, foilOn, paper, title: { cloth: letter(cloth), label: letter(label), paper: letter(paper) }, key: { l, c, h, ah, ac } };
+    return { cloth, label, mid, ink, title, key: { l, c, h, ah, ac } };
 }
 
 const FAMILY = [[20, '분홍'], [48, '빨강'], [82, '주황·갈색'], [115, '노랑'], [168, '초록'], [222, '청록'], [282, '파랑'], [325, '보라'], [361, '분홍']];
@@ -254,6 +256,6 @@ export async function series(themes) {
         out.push({ title: shown || g[0].name, items: g });
     }
     out.sort((a, b) => b.items.length - a.items.length || sorter.compare(a.title, b.title));
-    if (rest.length) out.push({ title: out.length ? '한 권짜리' : '모든 테마', items: rest, single: true });
+    if (rest.length) out.push({ title: out.length ? '따로 있는 테마' : '모든 테마', items: rest, single: true });
     return out;
 }

@@ -1,0 +1,36 @@
+// Look 2: the pixel-art book café.
+import * as A from './art.js';
+import css from './book.css';
+const ROW = 216; // --rh in book.css
+export default ({ h, L, here }) => ({
+    css: () => css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`),
+    font: ['Galmuri Cafe', './font/book.woff2', '400'],
+    words: { unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.' },
+    dye: d => `${A.tonesCss(d)}color:${d.title()};`,
+    item: ({ t, shape }) => ({ el: h(`button.spine.${shape.kind}`, {}, h('b', {}, t.name), h('u')), shape }),
+    tint(b, dye, photo) {
+        b.el.classList.toggle('photo-spine', !!photo);
+        b.el.style.cssText = `${dye}width:${b.shape.w * 2}px;height:${b.shape.h * 2}px;${photo ? `--photo:url("${photo}")` : ''}`;
+    },
+    head: g => h(`button.card-tab${g.title.length > 1 ? '.long' : ''}`, {}, h('b', {}, g.title), h('small', {}, String(g.items.length))),
+    hero: (name, more) => [h('div.talk', {}, h('div', {}, h('p', {}, '지금 쓰는 테마'), h('h2', {}, name)), more)],
+    /** Books are packed onto boards by width. */
+    layout({ groups, view, width }) {
+        const wide = width - A.POST * 2 - 12, rows = [];
+        let row = null, left = 0;
+        const put = (thing, w) => { if (!row || left < w) { row = { cls: 'board', high: ROW, things: [] }; left = wide; rows.push(row); } row.things.push(thing); left -= w; row.left = left; };
+        for (const g of groups) {
+            // A divider never stands alone at the end of a board.
+            if (g.shelf || view === 'mine' || row && left < A.CARD + 52 && g.items.length) row = null;
+            put({ g }, A.CARD);
+            for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
+        }
+        rows.forEach((x, n) => {
+            const fit = A.PROPS.filter(([, w]) => w + 10 <= x.left);
+            if (fit.length) x.extra = `prop.p-${fit[(n * 5 + 2) % fit.length][0]}`;
+        });
+        // A nearly empty bookcase still looks lived in.
+        for (let n = rows.length; n && n < 3; n++) rows.push({ cls: 'board', high: ROW, things: [], extra: `prop.p-${A.PROPS[(n * 3) % A.PROPS.length][0]}` });
+        return { rows, style: '' };
+    },
+});

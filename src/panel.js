@@ -1,19 +1,24 @@
-// The bookshelf screen. It lives in a shadow root, so a theme's Custom CSS can never break it.
+// The screen. It lives in a shadow root, so a theme's Custom CSS can never break it.
 import * as S from './store.js';
 import * as L from './look.js';
-import * as A from './art.js';
-import artCss from './art.css';
-import panelCss from './panel.css';
+import sharedCss from './shared.css';
 
+// How things look comes from chip.js or book.js, whichever was chosen. Only that one is downloaded.
 const here = f => new URL(f + new URL(import.meta.url).search, import.meta.url).href;
-const FONT = here('./font/cafe.woff2');
+const LOOKS = [['chip', '게임칩'], ['book', '북카페']], loaded = {};
+let K, W;
+const chosen = () => S.settings().skin === 'book' ? 'book' : 'chip';
+const fetchLook = v => loaded[v] ||= import(here(`./${v}.js`)).then(m => m.default({ h, L, here })).catch(e => { delete loaded[v]; throw e; });
+/** Called ahead of time, so that the first opening does not wait for the download. */
+export const warm = () => fetchLook(chosen());
+
 
 const I = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     heart: '<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
     more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', ok: '<path d="M20 6 9 17l-5-5"/>',
     left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', back: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
-    pen: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+    pen: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6"/>', look: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/><path d="M15 3v18M20 3v18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     pick: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>', img: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4L6 21"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -32,7 +37,7 @@ function h(tag, props = {}, ...kids) {
 }
 const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: name, title: label, 'aria-label': label, onclick });
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
-const say = (m, kind = 'success') => toastr[kind](m, '북카페');
+const say = (m, kind = 'success') => toastr[kind](m, '테마 보관함');
 
 let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase;
 let themes = [], groups = [], order = [], fresh = [], query = '';
@@ -49,42 +54,41 @@ function dress() {
     host.classList.toggle('night', !day);
 }
 
-// ---------- one book ----------
+// ---------- one theme ----------
 const dyed = new Map();
-function tint(b) {
-    const own = S.settings().colors[b.t.name] || '', k = own + (b.t.look?.[0].join('|') || '');
-    if (!dyed.has(k)) { const d = L.dyes(L.colors(b.t.look), own); dyed.set(k, `${A.tonesCss(d)}color:${d.title.cloth};`); }
-    b.el.style.cssText = `${dyed.get(k)}width:${b.shape.w * 2}px;height:${b.shape.h * 2}px;${b.photo ? `--photo:url("${b.photo}")` : ''}`;
+function dye(t) {
+    const own = S.settings().colors[t.name] || '', k = own + (t.look?.[0].join('|') || '');
+    if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own)));
+    return dyed.get(k);
 }
+const tint = b => K.tint(b, dye(b.t), S.settings().photos[b.t.name]?.[0]);
 
-function drawCover(b) {
-    const photo = S.settings().photos[b.t.name]?.[0];
-    b.photo = photo;
-    b.el.classList.toggle('photo-spine', !!photo);
-    tint(b);
-}
-
-function book({ t, shape }) {
-    const el = h(`button.spine.${shape.kind}`, { 'aria-label': `${t.name} 테마로 바꾸기`, title: t.name }, h('b', {}, t.name), h('u'));
-    const b = { t, el, shape };
+function book(o) {
+    const { t, tag } = o, b = { ...K.item(o), t }, { el } = b;
+    el.title = t.name;
+    el.setAttribute('aria-label', `${t.name} 테마로 바꾸기`);
+    if (b.mark) b.mark.onclick = e => { // while choosing, the letter takes its whole group
+        if (!picking) return;
+        e.stopPropagation(); pick(new Set([...picking, ...groups.find(g => g.title === tag).items.map(x => x.name)]));
+    };
     if (S.settings().fav.includes(t.name)) el.classList.add('fav');
     if (t.name === S.current()) el.classList.add('now');
     if (picking?.has(t.name)) el.classList.add('picked');
     el.onclick = () => picking ? togglePick(t.name) : choose(t.name);
     el.oncontextmenu = e => { e.preventDefault(); if (!picking) detail(t.name); }; // a long press on phones
-    drawCover(b);
+    tint(b);
     books.has(t.name) ? books.get(t.name).push(b) : books.set(t.name, [b]);
-    return b;
+    return el;
 }
-function divider(g) {
-    return h(`button.card-tab${g.title.length > 1 ? '.long' : ''}`, { 'aria-label': `${g.title}, ${g.items.length}개`, onclick: () => {
-        const names = g.items.map(t => t.name);
-        picking ? pick(new Set([...picking, ...names])) : sectionMenu(g, names);
-    } }, h('b', {}, g.title), h('small', {}, String(g.items.length)));
+function heading(g) {
+    const el = K.head(g), names = g.items.map(t => t.name);
+    el.setAttribute('aria-label', `${g.title}, ${g.items.length}개`);
+    el.onclick = () => picking ? pick(new Set([...picking, ...names])) : sectionMenu(g, names);
+    return el;
 }
 function drawHero() {
     const name = S.current();
-    hero.replaceChildren(h('div.talk', {}, h('div', {}, h('p', {}, '지금 쓰는 테마'), h('h2', {}, name || '없음')), name && themes.some(t => t.name === name) && h('button.plain', { onclick: () => detail(name) }, '꾸미기')));
+    hero.replaceChildren(...K.hero(name || '없음', themes.some(t => t.name === name) ? h('button.plain', { onclick: () => detail(name) }, '꾸미기') : ''));
 }
 const eachBook = (name, f) => books.get(name)?.forEach(f);
 
@@ -117,7 +121,7 @@ async function arrange() {
         const rank = k => /[ㄱ-ㅎ]/.test(k) ? 0 : /^[A-Z]$/.test(k) ? 1 : k === '0-9' ? 2 : 3;
         out = [...m].map(([title, items]) => ({ title, items })).sort((a, b) => rank(a.title) - rank(b.title) || L.sorter.compare(a.title, b.title));
     }
-    if (fresh.length) out.unshift({ title: '방금 올린 테마', items: pull(fresh) });
+    if (fresh.length) out.unshift({ title: '방금 올린 테마', isNew: true, items: pull(fresh) });
     if (words.length) out = out.map(g => ({ ...g, items: g.items.filter(pass) })).filter(g => g.items.length);
     return out;
 }
@@ -138,65 +142,46 @@ async function draw(keepScroll = false) {
     listBox.replaceChildren(hero, shelfCase);
     drawHero();
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
-        shelfCase.append(h('div.note', {}, '마음대로 묶는 책장이에요. 테마를 여러 개 고른 뒤 ‘책장에 넣기’를 누르면 만들어져요.', h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
+        shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
-    // Books are packed onto boards by width. A board is filled only while it is near the screen.
-    const room_ = shelfCase.clientWidth - A.POST * 2 - 12, rows = [];
-    let row = null, left = 0;
-    const board = () => { row = { things: [] }; left = room_; rows.push(row); };
-    const put = (thing, w) => { if (!row || left < w) { if (row) row.left = left; board(); } row.things.push(thing); left -= w; };
-    for (const g of groups) {
-        if (g.shelf || S.view() === 'mine') { if (row) row.left = left; row = null; }
-        // A divider never stands alone at the end of a board.
-        if (row && left < A.CARD + 52 && g.items.length) { row.left = left; row = null; }
-        put({ g }, A.CARD);
-        for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
-    }
-    if (row) row.left = left;
+    // Every row has its final height from the start, and is filled only when it comes near the screen.
+    const { rows, style } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth });
+    shelfCase.style.cssText = style;
     const parts = document.createDocumentFragment();
-    rows.forEach((x, n) => {
-        const el = h('div.board');
-        const fit = A.PROPS.filter(([, w]) => w + 10 <= x.left);
-        x.prop = fit.length ? fit[(n * 5 + 2) % fit.length][0] : '';
-        x.full = false;
-        shelves.set(el, x);
-        parts.append(el);
-    });
-    // A nearly empty bookcase still looks lived in.
-    for (let n = rows.length; n && n < 3; n++) parts.append(h('div.board', { innerHTML: `<span class="prop p-${A.PROPS[(n * 3) % A.PROPS.length][0]}"></span>` }));
+    let y = shelfCase.offsetTop;
+    for (const x of rows) { const el = h(`div.${x.cls}`); x.y = y; y += x.high; boards.push([el, x]); parts.append(el); }
     shelfCase.append(parts);
     listBox.scrollTop = keepScroll ? at : 0;
     fillAll();
 }
 
-const shelves = new Map(); // board -> what stands on it
-let filling = 0;
-function watch() { cancelAnimationFrame(filling); filling = 0; shelves.clear(); boards = []; }
-
-function fill(el, x) {
+let filling = 0, boards = []; // [element, what goes in it], top to bottom
+function watch() { cancelAnimationFrame(filling); filling = 0; boards = []; }
+function fill([el, x]) {
     x.full = true;
-    el.replaceChildren(...x.things.map(o => o.g ? divider(o.g) : book(o).el), ...(x.prop ? [h(`span.prop.p-${x.prop}`)] : []));
+    el.replaceChildren(...x.things.map(o => o.g ? heading(o.g) : book(o)), ...(x.extra ? [h(`span.${x.extra}`)] : []));
 }
-const AHEAD = 2400; // px kept ready on both sides of the screen
-let boards = [], rowH = 216, topY = 0;
-/** Boards in view are filled at once. Those within a few screens follow one per frame, nearest first, and then stay. */
+const AHEAD = 2000; // px kept ready on both sides of the screen
+/** Rows in view are filled at once. Those within a few screens follow one per frame, nearest first, and then stay. */
 function fillAll() {
-    boards = [...shelves];
-    if (!boards.length) return;
-    rowH = boards[0][0].offsetHeight; topY = shelfCase.offsetTop;
-    const at = listBox.scrollTop, tall = listBox.clientHeight;
-    boards.forEach(([el, x], i) => { const y = topY + i * rowH; if (y < at + tall && y + rowH > at) fill(el, x); });
+    const at = listBox.scrollTop, end = at + listBox.clientHeight;
+    for (const b of boards) if (b[1].y < end && b[1].y + b[1].high > at) fill(b);
     more();
 }
 function more() {
-    if (filling) return;
+    if (filling || !boards.length) return;
     filling = requestAnimationFrame(() => {
         filling = 0;
-        const at = listBox.scrollTop, tall = listBox.clientHeight, mid = Math.floor((at + tall / 2 - topY) / rowH);
-        for (let d = 0; d * rowH < tall / 2 + AHEAD; d++) for (const i of [mid + d, mid - d]) {
-            const b = boards[i];
-            if (b && !b[1].full) { fill(...b); more(); return; }
+        const top = listBox.scrollTop, end = top + listBox.clientHeight;
+        let lo = 0, hi = boards.length - 1; // the row at the middle of the screen
+        while (lo < hi) { const m = (lo + hi) >> 1; if (boards[m][1].y + boards[m][1].high < (top + end) / 2) lo = m + 1; else hi = m; }
+        for (let d = 0; ; d++) {
+            const a = boards[lo + d], b = boards[lo - d - 1];
+            const okA = a && a[1].y < end + AHEAD, okB = b && b[1].y + b[1].high > top - AHEAD;
+            if (!okA && !okB) return;
+            const next = okA && !a[1].full ? a : okB && !b[1].full ? b : null;
+            if (next) { fill(next); more(); return; }
         }
     });
 }
@@ -207,8 +192,8 @@ function sectionMenu(g, names) {
         const go = f => () => { next = f; end(); };
         return h('div.card', {}, h('h3', {}, g.title), h('p', {}, `테마 ${names.length}개`), h('div.opts', {},
             names.length > 0 && h('button.opt', { onclick: go(() => pick(new Set(names))) }, h('span', {}, '모두 고르기')),
-            g.shelf && h('button.opt', { onclick: go(() => renameShelf(g.shelf)) }, h('span', {}, '책장 이름 바꾸기')),
-            g.shelf && h('button.opt', { onclick: go(() => removeShelf(g.shelf)) }, h('span.warn', {}, '책장 없애기'))), h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')));
+            g.shelf && h('button.opt', { onclick: go(() => renameShelf(g.shelf)) }, h('span', {}, `${W.unit} 이름 바꾸기`)),
+            g.shelf && h('button.opt', { onclick: go(() => removeShelf(g.shelf)) }, h('span.warn', {}, `${W.unit} 없애기`))), h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')));
     }).then(() => next?.());
 }
 
@@ -268,7 +253,7 @@ function peek(name) {
     const settle = () => { if (at >= 0 && order[at] !== S.current()) { clearTimeout(flipTimer); change(order[at]); } };
     const finish = f => () => { settle(); f(); };
     peekBar.replaceChildren(h('div.line', {}, ico('left', '이전 테마', () => flip(-1)), title, like, ico('more', '이름·그림 바꾸기', async () => { const n = title.textContent; await settle(); await detail(n); if (root && !peekBar.hidden && S.current() !== n) { peekBar.hidden = true; room.parentNode.hidden = false; } }), ico('right', '다음 테마', () => flip(1))),
-        h('div.acts', {}, undo, h('button.plain', { onclick: finish(() => { peekBar.hidden = true; room.parentNode.hidden = false; }) }, '책장 보기'), h('button.main', { onclick: finish(close) }, '이걸로 할게요')));
+        h('div.acts', {}, undo, h('button.plain', { onclick: finish(() => { peekBar.hidden = true; room.parentNode.hidden = false; }) }, W.back), h('button.main', { onclick: finish(close) }, '이걸로 할게요')));
     peekBar.hidden = false;
 }
 
@@ -276,7 +261,7 @@ function peek(name) {
 function pick(set) {
     picking = set;
     room.classList.toggle('picking', !!set);
-    root.querySelectorAll('.spine').forEach(e => e.classList.remove('picked'));
+    root.querySelectorAll('.picked').forEach(e => e.classList.remove('picked'));
     set?.forEach(n => eachBook(n, b => b.el.classList.add('picked')));
     pickBar.hidden = !set;
     room.querySelector('.picker').textContent = set ? '고르기 끝' : '고르기';
@@ -296,7 +281,7 @@ function countPick() {
 function shelfSheet(list) {
     const s = S.settings();
     const box = h('div.opts');
-    const input = h('input', { placeholder: '새 책장 이름', maxLength: 40 });
+    const input = h('input', { placeholder: `새 ${W.unit} 이름`, maxLength: 40 });
     const fill = () => box.replaceChildren(...s.shelves.map(x => {
         const all = list.every(n => x.items.includes(n));
         return h('button.opt', { 'aria-pressed': all, onclick: () => { x.items = all ? x.items.filter(n => !list.includes(n)) : [...new Set([...x.items, ...list])]; S.save(); fill(); } },
@@ -311,17 +296,17 @@ function shelfSheet(list) {
     };
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
     fill();
-    sheet(end => h('div.card', {}, h('h3', {}, list.length > 1 ? `테마 ${list.length}개를 넣을 책장` : `‘${list[0]}’를 넣을 책장`), h('p', {}, '한 번 더 누르면 책장에서 빠져요. 테마는 지워지지 않아요.'), box,
+    sheet(end => h('div.card', {}, h('h3', {}, list.length > 1 ? `테마 ${list.length}개를 넣을 ${W.unit}` : `‘${list[0]}’를 넣을 ${W.unit}`), h('p', {}, `한 번 더 누르면 ${W.unit}에서 빠져요. 테마는 지워지지 않아요.`), box,
         h('div.field', {}, input, h('button.plain', { onclick: add }, '만들기')), h('div.acts', {}, h('button.main', { onclick: () => end() }, '다 됐어요'))))
         .then(() => { if (picking) pick(null); draw(true); });
 }
 
 async function renameShelf(x) {
-    const name = await askText('책장 이름 바꾸기', x.name, v => !v ? '이름을 써 주세요.' : v !== x.name && S.settings().shelves.some(o => o.name === v) ? '같은 이름의 책장이 있어요.' : '');
+    const name = await askText(`${W.unit} 이름 바꾸기`, x.name, v => !v ? '이름을 써 주세요.' : v !== x.name && S.settings().shelves.some(o => o.name === v) ? `같은 이름의 ${W.unit}이 있어요.` : '');
     if (name) { x.name = name; S.save(); draw(true); }
 }
 async function removeShelf(x) {
-    if (!await ask(`‘${x.name}’ 책장을 없앨까요?`, '안에 있는 테마는 지워지지 않아요.', [['그만두기', 0], ['책장 없애기', 1, true]])) return;
+    if (!await ask(`‘${x.name}’ ${W.unit}을 없앨까요?`, '안에 있는 테마는 지워지지 않아요.', [['그만두기', 0], [`${W.unit} 없애기`, 1, true]])) return;
     const s = S.settings(); s.shelves = s.shelves.filter(o => o !== x); S.save(); draw(true);
 }
 
@@ -364,7 +349,7 @@ async function addFiles(files) {
             p.hide(false);
             if (a !== 2) add = add.filter(t => !S.hasImport(t));
         }
-        p.title('책장에 꽂는 중');
+        p.title(W.adding);
         const { done, failed } = add.length ? await S.addAll(add, p.set) : { done: [], failed: [] };
         const notes = [];
         if (copies) notes.push(`똑같은 테마 ${copies}개는 이미 있어서 건너뛰었어요.`);
@@ -399,8 +384,8 @@ async function detail(name) {
         const list = S.slots(css), urls = [], files = [];
         const card = h('div.card.wide');
         const photos = h('div.photos');
-        const drawPhotos = () => photos.replaceChildren(...(s.photos[name] || []).map((src, i) => h('div.photo', {}, h('img', { src, alt: '', loading: 'lazy' }), i === 0 && h('em', {}, '표지'),
-            i > 0 && h('button', { style: 'inset:0;width:auto;height:auto', title: '표지로 쓰기', 'aria-label': '표지로 쓰기', onclick: () => { const l = s.photos[name]; l.unshift(l.splice(i, 1)[0]); S.save(); drawPhotos(); recover(); } }),
+        const drawPhotos = () => photos.replaceChildren(...(s.photos[name] || []).map((src, i) => h('div.photo', {}, h('img', { src, alt: '', loading: 'lazy' }), i === 0 && h('em', {}, W.cover),
+            i > 0 && h('button', { style: 'inset:0;width:auto;height:auto', title: `${W.cover}에 쓰기`, 'aria-label': `${W.cover}에 쓰기`, onclick: () => { const l = s.photos[name]; l.unshift(l.splice(i, 1)[0]); S.save(); drawPhotos(); recover(); } }),
             ico('x', '사진 빼기', () => { s.photos[name] = s.photos[name].filter(p => p !== src); if (!s.photos[name].length) delete s.photos[name]; S.save(); S.dropPhoto(src); drawPhotos(); recover(); }, 'd'))),
             h('button.photo', { icon: 'plus', title: '사진 넣기', 'aria-label': '사진 넣기', onclick: () => chooseFiles('image/*', true, async fs => {
                 const p = progress('사진 넣는 중'); let bad = 0;
@@ -408,7 +393,7 @@ async function detail(name) {
                 p.end(); S.save(); drawPhotos(); recover();
                 if (bad) say(`사진 ${bad}장은 넣지 못했어요.`, 'warning');
             }) }));
-        const recover = () => eachBook(name, drawCover);
+        const recover = () => eachBook(name, tint);
         drawPhotos();
 
         const save1 = h('button.plain', { disabled: true, onclick: () => store(false) }, '이 테마에 저장');
@@ -442,9 +427,9 @@ async function detail(name) {
             const set = v => { if (v) s.colors[name] = v; else delete s.colors[name]; S.save(); recover(); drawColors(); };
             const list_ = [...new Set([bg, ...surfaces, ...accents].map(hex))].slice(0, 6);
             const other = own && !list_.includes(own);
-            const input = h('input', { type: 'color', value: own || hex(L.dyes(p).cloth), 'aria-label': '책 색 직접 고르기', onchange: e => set(e.target.value) });
+            const input = h('input', { type: 'color', value: own || hex(L.dyes(p).cloth), 'aria-label': `${W.color} 직접 고르기`, onchange: e => set(e.target.value) });
             colorRow.replaceChildren(h('button.plain', { 'aria-pressed': !own, onclick: () => set('') }, '자동'),
-                ...list_.map(c => h('button.dye', { style: `--d:${c}`, title: c, 'aria-label': `책 색 ${c}`, 'aria-pressed': own === c, onclick: () => set(c) })),
+                ...list_.map(c => h('button.dye', { style: `--d:${c}`, title: c, 'aria-label': `${W.color} ${c}`, 'aria-pressed': own === c, onclick: () => set(c) })),
                 h('label.dye.own', { style: `--d:${other ? own : 'transparent'}`, title: '직접 고르기' }, other ? '' : h('i', { icon: 'plus' }), input));
             colorRow.firstChild.classList.toggle('sel', !own);
             [...colorRow.children].forEach((e, i) => i && e.classList.toggle('sel', i <= list_.length ? own === list_[i - 1] : !!other));
@@ -476,11 +461,11 @@ async function detail(name) {
                         clean ? say('이름을 바꿨어요.') : say('새 이름으로 저장했지만 옛 이름 테마가 남아 있어요.', 'warning');
                     } catch (e) { p.end(); console.error('[bookcafe]', e); say('이름을 바꾸지 못했어요. 원래 테마는 그대로 있어요.', 'error'); }
                 } }, '이름 바꾸기'),
-                h('button.plain', { onclick: () => { next = () => shelfSheet([name]); end(); } }, '책장에 넣기'),
+                h('button.plain', { onclick: () => { next = () => shelfSheet([name]); end(); } }, `${W.unit}에 넣기`),
                 h('button.plain', { onclick: () => saveFiles([name]) }, '파일로 받기'),
                 h('button.plain.warn', { onclick: async () => { if (await removePicked([name])) end(); } }, '지우기')),
-            h('div.block', {}, h('h4', {}, '책 색'), h('p', {}, '책장에 꽂힌 책의 색이에요. 테마 색에서 고르거나 ＋로 직접 골라요. 테마는 그대로예요.'), colorRow),
-            h('div.block', {}, h('h4', {}, '표지 사진'), h('p', {}, '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.'), photos),
+            h('div.block', {}, h('h4', {}, W.color), h('p', {}, `${W.colorHelp} 테마 색에서 고르거나 ‘+’로 직접 골라요. 테마는 그대로예요.`), colorRow),
+            h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos),
             h('div.block', {}, h('h4', {}, '테마 속 그림'), rows.length
                 ? [h('p', {}, '화면에 실제로 나오는 그림이에요. 바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)]
                 : h('p', {}, '이 테마에는 그림을 넣는 자리가 없어요.')));
@@ -524,6 +509,7 @@ function progress(text) {
 
 // ---------- open / close ----------
 function close() {
+    dyed.clear();
     if (root.querySelector('.busy')) return;
     job++; // stop drawing
     watch();
@@ -540,7 +526,30 @@ function onKey(e) {
     top ? top.end() : picking ? pick(null) : close();
 }
 
+// ---------- choosing the look ----------
+function lookSheet() {
+    let next = null;
+    const now = chosen(), some = order.slice(0, 12).map(n => themes.find(t => t.name === n)).filter(Boolean).map(t => L.dyes(L.colors(t.look), S.settings().colors[t.name]));
+    const sample = v => h(`span.sample.s-${v}`, {}, ...some.slice(0, v === 'book' ? 9 : 6).map(d => h('i', { style: `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()})` })));
+    sheet(end => h('div.card', {}, h('h3', {}, '보는 모양'), h('p', {}, `테마와 ${W.unit}, 즐겨찾기, 사진은 그대로예요.`),
+        h('div.kinds', {}, LOOKS.map(([v, name]) => h('button.kind', { 'aria-pressed': v === now, onclick: () => { next = v; end(); } }, sample(v), h('b', {}, name), h('small', {}, v === now ? '지금 모양' : '')))),
+        h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')))).then(() => { if (next && next !== now) wear(next); });
+}
+async function wear(v) {
+    const count = room.querySelector('h1 small');
+    count.textContent = '바꾸는 중…';
+    try { await fetchLook(v); } catch (e) { console.error('[bookcafe]', e); count.textContent = `${themes.length}개`; return say('모양을 불러오지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', 'error'); }
+    if (!host?.isConnected) return;
+    const keep = [fresh, query, undoTo], given = sharedState;
+    S.settings().skin = v; S.save();
+    close();
+    [fresh, query, undoTo] = keep;
+    await open(given);
+}
+
+let sharedState;
 export async function open(shared) {
+    K = await fetchLook(chosen()); W = K.words; sharedState = shared;
     S.share(shared);
     if (host?.isConnected) return;
     host = h('div', { id: 'bookcafe_panel' });
@@ -548,18 +557,18 @@ export async function open(shared) {
     root = host.attachShadow({ mode: 'open' });
     // Typing here must not trigger SillyTavern's own shortcuts.
     for (const k of ['keydown', 'keyup', 'keypress', 'click', 'mousedown', 'touchstart', 'pointerdown']) host.addEventListener(k, e => e.stopPropagation(), { passive: true });
-    const css = h('style', { textContent: artCss + panelCss.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`) });
+    const css = h('style', { textContent: sharedCss + K.css() });
 
     listBox = h('div.list', {}, h('div.none', {}, '테마를 가져오는 중이에요.'));
     listBox.addEventListener('scroll', more, { passive: true });
     let timer;
-    searchBox = h('input', { placeholder: '이름 찾기', type: 'text', 'aria-label': '테마 이름 찾기', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { query = searchBox.value.trim(); draw(); }, 180); } });
+    searchBox = h('input', { value: query, placeholder: '이름 찾기', type: 'text', 'aria-label': '테마 이름 찾기', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { query = searchBox.value.trim(); draw(); }, 180); } });
     const picked = f => () => f([...picking]);
-    pickBar = h('div.pickbar', { hidden: true }, h('strong'), h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, '책장에 넣기'));
+    pickBar = h('div.pickbar', { hidden: true }, h('strong'), h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, `${W.unit}에 넣기`));
     const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.view(v); draw(); } }, t);
-    room = h('div.room', { role: 'dialog', 'aria-label': '북카페' },
-        h('div.head', {}, h('h1', {}, '북카페', h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
-        h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', '내 책장')), h('label.find', {}, h('span', { icon: 'find' }), searchBox)),
+    room = h('div.room', { role: 'dialog', 'aria-label': '테마 보관함' },
+        h('div.head', {}, h('h1', {}, '테마 보관함', h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
+        h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', `내 ${W.unit}`)), h('label.find', {}, h('span', { icon: 'find' }), searchBox), h('button.plain.looks', { onclick: lookSheet }, [h('span', { icon: 'look' }), '모양'])),
         listBox, pickBar);
     room.ondragover = e => e.preventDefault();
     room.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length && !root.querySelector('.busy')) addFiles([...e.dataTransfer.files]); };
@@ -567,7 +576,8 @@ export async function open(shared) {
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
     root.append(css, veil, peekBar);
-    if (!document.getElementById('bookcafe_font')) document.head.append(h('style', { id: 'bookcafe_font', textContent: `@font-face{font-family:"Galmuri Cafe";font-display:swap;src:url(${FONT}) format("woff2")}` }));
+    const [family, file, weight] = K.font, fontId = `bookcafe_font_${chosen()}`;
+    if (!document.getElementById(fontId)) document.head.append(h('style', { id: fontId, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}` }));
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);
@@ -585,7 +595,7 @@ export async function open(shared) {
             if (!changed) return;
             const fresh_ = new Map(S.list().map(t => [t.name, t.look]));
             themes.forEach(t => { t.look = fresh_.get(t.name) || t.look; });
-            if (['series', 'color'].includes(S.view())) draw(true); else for (const l of books.values()) l.forEach(tint);
+            if (['series', 'color'].includes(S.view())) draw(true); else { for (const l of books.values()) l.forEach(tint); drawHero(); }
         }).catch(e => { console.warn('[bookcafe]', e); if (news && host?.isConnected) count.textContent = `${themes.length}개`; });
     } catch (e) { host.remove(); removeEventListener('resize', onSize); document.removeEventListener('keydown', onKey, true); throw e; }
 }

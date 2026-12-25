@@ -1,0 +1,11 @@
+/* The button and the sheet that switch between looks. */
+.tools .looks { min-height: 36px; padding: 0 11px; margin: 0 2px; flex: none; }
+.looks svg { width: 17px; height: 17px; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kind { display: grid; justify-items: center; gap: 2px; padding: 16px 8px 12px; background: var(--face); border-radius: var(--r, 0); }
+.kind[aria-pressed=true] { outline: 3px solid var(--mark); outline-offset: -3px; }
+.kind b { font-weight: 700; margin-top: 10px; } .kind small { min-height: 1.5em; font-size: 12px; color: var(--sub); }
+.sample { width: 96px; height: 62px; display: grid; gap: 4px; }
+.s-chip { grid-template: 1fr 1fr / repeat(3, 1fr); } .s-chip i { border-radius: 4px; border: 3px solid var(--m); background: linear-gradient(var(--c) 72%, var(--a) 72%); }
+.s-book { grid-template: 1fr / repeat(9, 1fr); gap: 1px; align-items: end; border-bottom: 4px solid #8a5532; } .s-book i { height: 82%; background: linear-gradient(var(--c) 12%, var(--a) 12% 24%, var(--c) 24%); } .s-book i:nth-child(3n) { height: 100%; } .s-book i:nth-child(4n+1) { height: 90%; }
+@media (max-width: 480px) { .tools { flex-wrap: wrap; gap: 8px; } .tools .find { order: -2; flex: 1 0 60%; max-width: none; margin: 0; } .tools .looks { order: -1; margin: 0 2px; align-self: center; } .tools .tabs { flex: 1 0 100%; } .tools .tabs button { flex: 1; } }
