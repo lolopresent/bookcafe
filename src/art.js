@@ -7,8 +7,8 @@ const hash = s => { let h = 7; for (const c of s) h = Math.imul(h ^ c.codePointA
 
 /** Three quiet bindings: a coloured head, a coloured foot, or two lines. A series shares one, and its height. Sizes in dots. */
 export function shape(name, series) {
-    // How long each word is, in px, set in 12px letters from top to bottom.
-    const size = w => { let n = 0; for (const c of w) n += c.length > 1 ? 16 : /[\ufe0f\u200d]/.test(c) ? 0 : /[\u1100-\uffff]/.test(c) ? 13.4 : /[A-Za-z0-9]/.test(c) ? 11.9 : 9; return n; };
+    // How long each word is, in px, set in 14px letters from top to bottom.
+    const size = w => { let n = 0; for (const c of w) n += c.length > 1 ? 18 : /[\ufe0f\u200d]/.test(c) ? 0 : /[\u1100-\uffff]/.test(c) ? 15.2 : /[A-Za-z0-9]/.test(c) ? 12.6 : 9; return n; };
     const list = name.normalize('NFC').split(/\s+/).filter(Boolean).map(size);
     const lines = room => { let n = 1, at = 0; for (const w of list) { if (at && at + 6 + w > room) { n++; at = 0; } at += (at ? 6 : 0) + w; while (at > room) { n++; at -= room; } } return n; };
     const s = hash(series || name), kind = ['head', 'foot', 'lines'][s % 3];

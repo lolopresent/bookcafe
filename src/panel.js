@@ -578,8 +578,10 @@ export async function open(shared) {
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
     root.append(css, veil, peekBar);
-    const [family, file, weight] = K.font, fontId = `bookcafe_font_${chosen()}`;
-    if (!document.getElementById(fontId)) document.head.append(h('style', { id: fontId, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}${K.bold ? `@font-face{font-family:"${family}";src:url("${here(K.bold)}") format("woff2");font-weight:700;font-display:swap}` : ''}` }));
+    for (const [family, file, weight] of [K.font, K.also].filter(Boolean)) {
+        const id = `bookcafe_font_${family.replace(' ', '_')}`;
+        if (!document.getElementById(id)) document.head.append(h('style', { id, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}` }));
+    }
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);

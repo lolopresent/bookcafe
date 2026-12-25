@@ -84,8 +84,9 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .picked { transform: translateY(-12px); }
 .picked u { display: block; top: 4px; left: calc(50% - 10px); width: 20px; height: 20px; z-index: 2; background: #58c464; box-shadow: none; clip-path: polygon(80% 10%,100% 10%,100% 30%,90% 30%,90% 40%,80% 40%,80% 50%,70% 50%,70% 60%,60% 60%,60% 70%,50% 70%,50% 80%,40% 80%,40% 90%,30% 90%,30% 80%,20% 80%,20% 70%,10% 70%,10% 60%,0 60%,0 40%,20% 40%,20% 50%,30% 50%,30% 60%,40% 60%,40% 50%,50% 50%,50% 40%,60% 40%,60% 30%,70% 30%,70% 20%,80% 20%); }
 /* Upright letters inside vertical names. */
-.spine b, .card-tab b { font-weight: 700 !important; }
-.spine b span, .card-tab b span { text-orientation: upright; text-transform: uppercase; letter-spacing: -.22em; }
+.spine b, .card-tab b { font-family: "Theme Chip", "Noto Sans KR", sans-serif !important; font-weight: 700 !important; }
+.spine b { font-size: 14px !important; line-height: 17px !important; letter-spacing: -1.4px; word-spacing: 4px; }
+.spine b span, .card-tab b span { text-orientation: upright; text-transform: uppercase; letter-spacing: -.32em; }
 /* Divider: a small paper card with a bright cap, lower than the books. */
 .card-tab { flex: none; width: 28px; height: 150px; margin: 0 2px; padding: 0; position: relative; contain: layout style; color: #3a2018;
   --o: #2a1410; --w: calc(100% - 4px); --cut: 30px;
@@ -96,8 +97,8 @@ input::placeholder { color: var(--sub); opacity: 1; }
 :host(.day) { --cap: #cf4a33; --capl: #f58d70; --capd: #96301f; --capi: #fff8e8; }
 .card-tab b { position: absolute; left: 0; right: 0; font: 400 12px/28px var(--px); }
 .card-tab small { position: absolute; left: 0; right: 0; text-align: center; font: 400 12px/1 var(--px); }
-.one b { top: 1px; font-size: 24px; text-align: center; color: var(--capi); } .one small { bottom: 9px; }
-.long b { top: 36px; bottom: 4px; right: 2px; writing-mode: vertical-rl; line-height: 26px; white-space: nowrap; overflow: hidden; }
+.one b { top: 1px; font-size: 19px; font-weight: 800 !important; text-align: center; color: var(--capi); } .one small { bottom: 9px; }
+.long b { font-size: 14px; top: 36px; bottom: 4px; right: 2px; writing-mode: vertical-rl; line-height: 26px; white-space: nowrap; overflow: hidden; }
 .long small { top: 9px; color: var(--capi); }
 
 .pickbar { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 4px solid var(--line); padding: 10px 12px max(10px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
