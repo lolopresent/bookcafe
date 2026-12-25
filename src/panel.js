@@ -535,7 +535,18 @@ function lookSheet() {
     const sample = v => h(`span.sample.s-${v}`, {}, ...some.slice(0, v === 'book' ? 9 : 6).map(d => h('i', { style: `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()})` })));
     sheet(end => h('div.card', {}, h('h3', {}, '보는 모양'), h('p', {}, `테마와 ${W.unit}, 즐겨찾기, 사진은 그대로예요.`),
         h('div.kinds', {}, LOOKS.map(([v, name]) => h('button.kind', { 'aria-pressed': v === now, onclick: () => { next = v; end(); } }, sample(v), h('b', {}, name), h('small', {}, v === now ? '지금 모양' : '')))),
+        K.names && nameRow(),
         h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')))).then(() => { if (next && next !== now) wear(next); });
+}
+function nameRow() {
+    const row = h('div.kinds.letters');
+    for (const [k, [label, family, url]] of Object.entries(K.names)) {
+        addFont(family, url, 700);
+        row.append(h('button.kind', { 'data-k': k, onclick: () => { S.settings().names = k; S.save(); nameFont(); show(); } }, h('b', { style: `font-family:"${family}",sans-serif` }, label)));
+    }
+    const show = () => row.childNodes.forEach(b => b.setAttribute('aria-pressed', b.dataset.k === nameKey()));
+    show();
+    return h('div.block', {}, h('h4', {}, '책등 글씨'), row);
 }
 async function wear(v) {
     const count = room.querySelector('h1 small');
@@ -547,6 +558,19 @@ async function wear(v) {
     close();
     [fresh, query, undoTo] = keep;
     await open(given);
+}
+
+function addFont(family, url, weight) {
+    const id = `bookcafe_font_${family.replace(/ /g, '_')}`;
+    if (!document.getElementById(id)) document.head.append(h('style', { id, textContent: `@font-face{font-family:"${family}";src:url("${url}") format("woff2");font-weight:${weight};font-display:swap}` }));
+}
+/** The lettering on spines, for looks that offer a choice. */
+const nameKey = () => K.names[S.settings().names] ? S.settings().names : Object.keys(K.names)[0];
+function nameFont() {
+    if (!K.names) return;
+    const [, family, url] = K.names[nameKey()];
+    addFont(family, url, 700);
+    host.style.setProperty('--names', `"${family}"`);
 }
 
 let sharedState;
@@ -578,10 +602,8 @@ export async function open(shared) {
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
     root.append(css, veil, peekBar);
-    for (const [family, file, weight] of [K.font, K.also].filter(Boolean)) {
-        const id = `bookcafe_font_${family.replace(' ', '_')}`;
-        if (!document.getElementById(id)) document.head.append(h('style', { id, textContent: `@font-face{font-family:"${family}";src:url("${here(file)}") format("woff2");font-weight:${weight};font-display:swap}` }));
-    }
+    addFont(K.font[0], here(K.font[1]), K.font[2]);
+    nameFont();
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
     addEventListener('resize', onSize);
