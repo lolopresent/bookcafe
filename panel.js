@@ -46,7 +46,7 @@ function dress() {
 
 // ---------- one book ----------
 function tint(b, p) {
-    const d = L.dyes(p);
+    const d = L.dyes(p, S.settings().colors[b.t.name]);
     A.paintSpine(b.cloth, b.shape, d, b.photo);
     b.el.style.color = d.title[b.photo ? 'cloth' : A.surface(b.shape.kind)];
     if (b.photo) b.title.style.background = `rgb(${d.cloth.join()})`;
@@ -112,6 +112,18 @@ async function arrange() {
     const pull = list => list.map(n => by.get(n)).filter(Boolean);
     let out;
     if (s.view === 'series') out = await L.series(sorted);
+    else if (s.view === 'color') {
+        // Reading every theme's CSS takes a moment the first time, so it is done in small bites.
+        const m = new Map(L.RAINBOW.map(k => [k, []]));
+        let t0 = performance.now();
+        for (const t of sorted) {
+            const { key } = L.dyes(L.paint(t), s.colors[t.name]);
+            m.get(L.family(key)).push([t, key]);
+            if (performance.now() - t0 > 8) { await L.breathe(); t0 = performance.now(); }
+        }
+        const turn = h => (h + 340) % 360; // red comes first
+        out = [...m].filter(([, v]) => v.length).map(([title, v]) => ({ title, items: v.sort(([, a], [, b]) => (['흰색', '회색', '검정'].includes(title) ? turn(a.ah) - turn(b.ah) : Math.round((turn(a.h) - turn(b.h)) / 12) || a.l - b.l)).map(([t]) => t) }));
+    }
     else if (s.view === 'mine') {
         out = [...s.shelves.map(x => ({ title: x.name, shelf: x, items: pull(x.items) })), { title: '즐겨찾기', items: pull(s.fav) }, { title: '최근에 쓴 테마', items: pull(s.recent) }]
             .filter(g => g.items.length || g.shelf);
@@ -128,13 +140,15 @@ async function arrange() {
 
 async function draw(keepScroll = false) {
     const mine = ++job, at = listBox.scrollTop;
+    room.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.settings().view));
+    const slow = setTimeout(() => { room.querySelector('h1 small').textContent = '정리하는 중…'; }, 150);
     const next = await arrange();
+    clearTimeout(slow);
     if (mine !== job) return;
     groups = next;
     order = [...new Set(groups.flatMap(g => g.items.map(t => t.name)))];
     books.clear(); waiting.length = 0; watch();
     room.querySelector('h1 small').textContent = `${themes.length}개`;
-    room.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.settings().view));
     hero = h('div.hero', { hidden: !!query });
     shelfCase = h('div.case');
     listBox.replaceChildren(hero, shelfCase);
@@ -442,6 +456,20 @@ async function detail(name) {
                 peek(as || name);
             } catch (e) { p.end(); console.error('[bookcafe]', e); say('저장하지 못했어요. 원래 테마는 그대로 있어요.', 'error'); }
         }
+        const colorRow = h('div.dyes');
+        const drawColors = () => {
+            const p = L.paint(t), { bg, surfaces, accents } = L.palette(p), own = s.colors[name], hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+            const set = v => { if (v) s.colors[name] = v; else delete s.colors[name]; S.save(); recover(); drawColors(); };
+            const list_ = [...new Set([bg, ...surfaces, ...accents].map(hex))].slice(0, 6);
+            const other = own && !list_.includes(own);
+            const input = h('input', { type: 'color', value: own || hex(L.dyes(p).cloth), 'aria-label': '책 색 직접 고르기', onchange: e => set(e.target.value) });
+            colorRow.replaceChildren(h('button.plain', { 'aria-pressed': !own, onclick: () => set('') }, '자동'),
+                ...list_.map(c => h('button.dye', { style: `--d:${c}`, title: c, 'aria-label': `책 색 ${c}`, 'aria-pressed': own === c, onclick: () => set(c) })),
+                h('label.dye.own', { style: `--d:${other ? own : 'transparent'}`, title: '직접 고르기' }, other ? '' : h('i', { icon: 'plus' }), input));
+            colorRow.firstChild.classList.toggle('sel', !own);
+            [...colorRow.children].forEach((e, i) => i && e.classList.toggle('sel', i <= list_.length ? own === list_[i - 1] : !!other));
+        };
+        drawColors();
         const rows = list.map((sl, i) => {
             const pic = h('span.pic');
             const show = src => pic.replaceChildren(src ? h('img', { src, alt: '', loading: 'lazy', onerror() { this.replaceWith(h('i', { icon: 'img' })); } }) : h('i', { icon: 'img' }));
@@ -471,6 +499,7 @@ async function detail(name) {
                 h('button.plain', { onclick: () => { next = () => shelfSheet([name]); end(); } }, '책장에 넣기'),
                 h('button.plain', { onclick: () => saveFiles([name]) }, '파일로 받기'),
                 h('button.plain.warn', { onclick: async () => { if (await removePicked([name])) end(); } }, '지우기')),
+            h('div.block', {}, h('h4', {}, '책 색'), h('p', {}, '책장에 꽂힌 책의 색이에요. 테마 색에서 고르거나 ＋로 직접 골라요. 테마는 그대로예요.'), colorRow),
             h('div.block', {}, h('h4', {}, '표지 사진'), h('p', {}, '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.'), photos),
             h('div.block', {}, h('h4', {}, '테마 속 그림'), rows.length
                 ? [h('p', {}, '화면에 실제로 나오는 그림이에요. 바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)]
@@ -549,7 +578,7 @@ export async function open(version) {
     const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.settings().view = v; S.save(); draw(); } }, t);
     room = h('div.room', { role: 'dialog', 'aria-label': '북카페' },
         h('div.head', {}, h('h1', {}, '북카페', h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
-        h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('mine', '내 책장')), h('label.find', {}, h('span', { icon: 'find' }), searchBox)),
+        h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', '내 책장')), h('label.find', {}, h('span', { icon: 'find' }), searchBox)),
         listBox, pickBar);
     room.ondragover = e => e.preventDefault();
     room.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length && !root.querySelector('.busy')) addFiles([...e.dataTransfer.files]); };

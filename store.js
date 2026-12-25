@@ -10,7 +10,7 @@ export const COLORS = ['main_text_color', 'italics_text_color', 'quote_text_colo
 export function settings() {
     const all = ctx().extensionSettings;
     const s = all.bookcafe ||= {};
-    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.view ||= 'name'; s.photos ||= {};
+    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.view ||= 'name'; s.photos ||= {}; s.colors ||= {};
     return s;
 }
 export const save = () => ctx().saveSettingsDebounced();
@@ -229,6 +229,7 @@ export async function saveAs(theme, name) {
     if (failed.length) throw new Error('save failed');
     const s = settings();
     if (s.photos?.[theme.name]) s.photos[name] = [...s.photos[theme.name]];
+    if (s.colors[theme.name]) s.colors[name] = s.colors[theme.name];
     s.shelves.forEach(x => { if (x.items.includes(theme.name)) x.items.push(name); });
     save();
 }
@@ -243,6 +244,7 @@ export async function rename(old, name) {
     s.fav = swap(s.fav); s.recent = swap(s.recent);
     s.shelves.forEach(x => { x.items = swap(x.items); });
     if (s.photos?.[old]) { s.photos[name] = s.photos[old]; delete s.photos[old]; }
+    if (s.colors[old]) { s.colors[name] = s.colors[old]; delete s.colors[old]; }
     if (wasCurrent) apply(name);
     save();
     return (await remove([old])).length === 1;
@@ -265,7 +267,7 @@ export async function remove(list, onStep) {
     s.fav = s.fav.filter(n => !g.has(n));
     s.recent = s.recent.filter(n => !g.has(n));
     s.shelves.forEach(x => { x.items = x.items.filter(n => !g.has(n)); });
-    for (const n of gone) { const list = s.photos[n] || []; delete s.photos[n]; for (const p of list) dropPhoto(p); }
+    for (const n of gone) { const list = s.photos[n] || []; delete s.photos[n]; delete s.colors[n]; for (const p of list) dropPhoto(p); }
     save();
     return gone;
 }

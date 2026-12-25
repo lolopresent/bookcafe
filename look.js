@@ -63,14 +63,24 @@ export function paint(t) {
     return p;
 }
 
+const seen = new Map();
+let pen = null;
+/** Reads any CSS colour the browser understands: names, hex, rgb(), hsl(), oklch()... */
 function rgba(c) {
-    let m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+)(%?))?/i.exec(c);
-    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : m[5] ? m[4] / 100 : +m[4]];
-    if ((m = /^#([\da-f]{3,8})$/i.exec(c))) {
-        const h = m[1].length < 6 ? [...m[1]].map(x => x + x).join('') : m[1];
-        return [0, 2, 4].map(o => parseInt(h.slice(o, o + 2), 16)).concat(h.length > 6 ? parseInt(h.slice(6, 8), 16) / 255 : 1);
+    c = String(c || '').trim();
+    if (!c || !CSS.supports('color', c)) return null;
+    if (seen.has(c)) return seen.get(c);
+    let v;
+    const m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+)(%?))?\s*\)$/i.exec(c);
+    if (m) v = [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : m[5] ? m[4] / 100 : +m[4]];
+    else {
+        pen ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        pen.clearRect(0, 0, 1, 1); pen.fillStyle = c; pen.fillRect(0, 0, 1, 1);
+        const d = pen.getImageData(0, 0, 1, 1).data;
+        v = [d[0], d[1], d[2], d[3] / 255];
     }
-    return null;
+    seen.set(c, v);
+    return v;
 }
 const over = (c, u) => c && [0, 1, 2].map(i => Math.round(c[i] * c[3] + u[i] * (1 - c[3])));
 const css = c => `rgb(${c.join()})`;
@@ -78,44 +88,79 @@ const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= .03928 ? v / 12.92
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 const mix = (a, b, k) => a.map((v, i) => Math.round(v * (1 - k) + b[i] * k));
 
-const toHsl = ([r, g, b]) => {
-    r /= 255; g /= 255; b /= 255;
-    const x = Math.max(r, g, b), n = Math.min(r, g, b), k = x - n, m = (x + n) / 2;
-    const h = !k ? 0 : x === r ? ((g - b) / k + 6) % 6 : x === g ? (b - r) / k + 2 : (r - g) / k + 4;
-    return [h * 60, k ? k / (1 - Math.abs(2 * m - 1)) : 0, m];
-};
-const fromHsl = ([h, s, m]) => { const a = s * Math.min(m, 1 - m); return [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return Math.round(255 * (m - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }); };
+// OKLCH keeps a colour looking like itself while its lightness changes.
+const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const gam = v => Math.round(255 * Math.max(0, Math.min(1, v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)));
+export function lch([r, g, b]) {
+    r = lin(r); g = lin(g); b = lin(b);
+    const x = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), y = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), z = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+    const A = 1.9779984951 * x - 2.428592205 * y + .4505937099 * z, B = .0259040371 * x + .7827717662 * y - .808675766 * z;
+    return [.2104542553 * x + .793617785 * y - .0040720468 * z, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
+}
+function raw(L, C, H) {
+    const A = C * Math.cos(H * Math.PI / 180), B = C * Math.sin(H * Math.PI / 180);
+    const x = (L + .3963377774 * A + .2158037573 * B) ** 3, y = (L - .1055613458 * A - .0638541728 * B) ** 3, z = (L - .0894841775 * A - 1.291485548 * B) ** 3;
+    return [4.0767416621 * x - 3.3077115913 * y + .2309699292 * z, -1.2684380046 * x + 2.6097574011 * y - .3413193965 * z, -.0041960863 * x - .7034186147 * y + 1.707614701 * z];
+}
+export function rgb(L, C, H) {
+    let c = raw(L, C, H);
+    for (let i = 0; i < 12 && c.some(v => v < -.002 || v > 1.002); i++) c = raw(L, C *= .88, H);
+    return c.map(gam);
+}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** Dyes for a spine: the theme's hues, calmed down to what cloth and leather look like. */
-export function dyes(p) {
-    const under = light(p.text) > .5 ? [32, 32, 38] : [247, 246, 244];
-    // A gradient counts by its first colour.
-    const first = /gradient\(/.test(p.chat) ? p.chat.match(/rgba?\([^)]*\)|#[\da-f]{3,8}/i)?.[0] || '' : p.chat;
-    const bg = over(rgba(first), under) || under;
-    const chroma = c => Math.max(...c) - Math.min(...c);
-    const sides = [first, p.user, p.bot, p.bar].map(c => over(rgba(c), bg)).filter(Boolean);
-    const quote = over(rgba(p.quote), bg) || [200, 160, 110], em = over(rgba(p.em), bg) || quote;
-    let base = sides.reduce((a, c) => chroma(c) > chroma(a) + 6 ? c : a, bg);
-    if (chroma(base) < 24) base = mix(base, chroma(quote) > chroma(em) ? quote : em, .3);
-    let [h, s, m] = toHsl(base);
-    const pale = lum(bg) > .45;
-    const cloth = fromHsl([h, clamp(s, .12, pale ? .36 : .5), pale ? clamp(m, .62, .76) : clamp(m, .2, .4)]);
-    const [qh, qs] = toHsl(chroma(quote) > 20 ? quote : em);
-    // The second colour stays clearly darker or lighter than the cloth.
-    const label = fromHsl([qh, clamp(qs, .15, .48), pale ? .36 : lum(cloth) < .06 ? .34 : .17]);
-    const foil = pale ? mix(fromHsl([qh, .5, .3]), [120, 72, 28], .5) : mix([232, 194, 112], fromHsl([qh, clamp(qs, 0, .7), .7]), .25);
-    const on = c => { let t = lum(c) > .22 ? mix([44, 22, 22], c, .08) : mix([250, 236, 204], c, .06); return css(t.map(Math.round)); };
-    return { cloth, label, foil, title: { cloth: on(cloth), label: on(label), paper: 'rgb(62,32,26)' } };
+/** The theme's own surfaces and accents as solid colours, strongest first in each list. */
+export function palette(p) {
+    const under = lum(over(rgba(p.text), [128, 128, 128]) || [220, 220, 220]) > .3 ? [30, 30, 34] : [250, 249, 247];
+    const stops = /gradient\(/.test(p.chat) ? p.chat.match(/(?:rgb|hsl|oklch|oklab|lch|lab)a?\([^()]*\)|#[\da-f]{3,8}/gi) || [] : [p.chat];
+    const cols = stops.map(c => over(rgba(c), under)).filter(Boolean);
+    // A gradient is represented by its most colourful stop.
+    const bg = cols.sort((a, b) => lch(b)[1] - lch(a)[1])[0] || under;
+    const flat = c => /gradient\(/.test(c) ? c.match(/(?:rgb|hsl|oklch|oklab|lch|lab)a?\([^()]*\)|#[\da-f]{3,8}/i)?.[0] : c;
+    const on = c => { const v = rgba(flat(c)); return v && v[3] > .08 ? over(v, bg) : null; };
+    return { bg, surfaces: [on(p.bot), on(p.user), on(p.bar)].filter(Boolean), accents: [on(p.quote), on(p.em), on(p.line), on(p.text)].filter(Boolean) };
+}
+
+/** Dyes for a spine: cloth is the theme's background, the second colour is its accent. Both keep their hue. */
+export function dyes(p, own) {
+    const { bg, surfaces, accents } = palette(p);
+    const C = c => lch(c)[1];
+    let base = own ? over(rgba(own), bg) : bg;
+    // Bubbles speak for the theme when the background itself has next to no colour.
+    if (!own && C(base) < .025) base = surfaces.find(c => C(c) > C(base) + .025) || base;
+    let [l, c, h] = lch(base);
+    if (!own) { l = clamp(l, .27, .95); if (c > .008) c = Math.min(.19, c * (l < .4 ? 1.35 : 1.12)); }
+    const cloth = rgb(l, c, h);
+    const far = x => Math.hypot(lch(x)[0] - l, (lch(x)[1] - c) * 1.5);
+    const lively = [...accents.slice(0, 2), ...surfaces].filter(x => C(x) > .035).sort((a, b) => (C(b) + far(b) * .25) - (C(a) + far(a) * .25))[0] || accents[0] || cloth;
+    let [al, ac, ah] = lch(lively);
+    ac = Math.min(ac, .17);
+    // The accent keeps its hue and only moves in lightness until it stands clear of the cloth.
+    if (Math.abs(al - l) < .2) al = l > .6 ? l - .24 : l + .24;
+    const label = rgb(clamp(al, .34, .86), ac, ah);
+    const foil = rgb(l > .62 ? Math.min(al, .5) : Math.max(al, .76), ac * .9, ah);
+    const foilOn = lum(label) > .3 ? rgb(.32, Math.min(.06, c + .02), h) : rgb(.9, .06, 88);
+    const text = accents[accents.length - 1] || [240, 230, 210];
+    const letter = s => {
+        const up = lum(s) < .2;
+        let t = text;
+        for (let i = 0; i < 10 && contrast(t, s) < 5; i++) t = mix(t, up ? [255, 252, 244] : [26, 16, 20], .3);
+        return css(t);
+    };
+    const paper = rgb(.93, .03, l > .85 ? h : 85);
+    return { cloth, label, foil, foilOn, paper, title: { cloth: letter(cloth), label: letter(label), paper: letter(paper) }, key: { l, c, h, ah, ac } };
+}
+
+const FAMILY = [[20, '분홍'], [48, '빨강'], [82, '주황·갈색'], [115, '노랑'], [168, '초록'], [222, '청록'], [282, '파랑'], [325, '보라'], [361, '분홍']];
+export const RAINBOW = ['빨강', '주황·갈색', '노랑', '초록', '청록', '파랑', '보라', '분홍', '흰색', '회색', '검정'];
+export function family({ l, c, h }) {
+    if (c < (l > .85 ? .014 : .024)) return l > .82 ? '흰색' : l > .45 ? '회색' : '검정';
+    return FAMILY.find(([end]) => h < end)[1];
 }
 
 export function light(color) {
-    let m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(color);
-    if (!m && (m = /^#([\da-f]{3,8})/i.exec(color))) {
-        const h = m[1].length < 6 ? [...m[1]].map(c => c + c).join('') : m[1];
-        m = [0, 0, 2, 4].map((o, i) => i ? parseInt(h.slice(o, o + 2), 16) : 0);
-    }
-    return m ? (m[1] * .299 + m[2] * .587 + m[3] * .114) / 255 : .8;
+    const c = rgba(color);
+    return c ? (c[0] * .299 + c[1] * .587 + c[2] * .114) / 255 : .8;
 }
 
 // ---------- names ----------

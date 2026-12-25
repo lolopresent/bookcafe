@@ -1,3 +1,4 @@
+const { lch, rgb } = await import(`./look.js${new URL(import.meta.url).search}`);
 // Which picture, which binding and how wide: everything the shelves need to know about a name.
 export const POST = 14, CARD = 32;
 export const PROPS = [['cat', 62], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
@@ -24,14 +25,19 @@ export function shape(name, series) {
 }
 
 const mix = (a, b, k) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * k);
-/** Seven tones of one colour: shadows lean to violet, lights to candle yellow. */
-const tones = c => [mix(c, [14, 6, 20], .78), mix(c, [20, 8, 30], .56), mix(c, [28, 12, 38], .32), mix(c, [40, 18, 40], .12), c, mix(c, [255, 226, 170], .2), mix(c, [255, 240, 205], .44)];
+/** Seven tones of one colour. The fifth is the colour itself; the others only change its light. */
+const tones = c => {
+    const [l, k, h] = lch(c), low = Math.min(1, .55 + l);
+    const at = (d, t) => rgb(Math.max(.06, Math.min(.985, l + d)), k * t, h);
+    return [at(-.26 * low, .8), at(-.17 * low, .95), at(-.095 * low, 1.05), at(-.04, 1.04), c, at(.055, .95), at(.12, .72)];
+};
 
 /** Paints a spine dot by dot. ink: {cloth, label, foil} as [r,g,b]. bare: only light and shade, for a photo underneath. */
 export function paintSpine(canvas, { kind, w, h, seed }, ink, bare = false) {
     canvas.width = w; canvas.height = h;
     const g = canvas.getContext('2d'), im = g.createImageData(w, h), d = im.data;
-    const cloth = tones(ink.cloth), label = tones(ink.label), foil = tones(ink.foil), bright = tones([232, 194, 112]), dark = tones(mix(ink.cloth, [30, 14, 24], .5)), paper = tones([236, 220, 186]);
+    const cloth = tones(ink.cloth), label = tones(ink.label), foil = tones(ink.foil), bright = tones(ink.foilOn), paper = tones(ink.paper);
+    const [cl, ck, ch] = lch(ink.cloth), dark = tones(rgb(Math.max(.2, cl - (cl > .6 ? .2 : .1)), Math.min(.16, ck * 1.15), ch));
     const tone = new Int8Array(w * h), mat = new Array(w * h).fill(cloth);
     // A rounded back, lit from the upper left. Clean steps, no chequered noise.
     const curve = x => { const u = x / (w - 1); return u < .07 ? 1 : u < .15 ? 3 : u < .22 ? 5 : u < .34 ? 6 : u < .46 ? 5 : u < .68 ? 4 : u < .82 ? 3 : u < .94 ? 2 : 1; };
@@ -65,7 +71,7 @@ export function paintSpine(canvas, { kind, w, h, seed }, ink, bare = false) {
         const a = 10, b = B - 25;
         fill(a - 1, b + 1, dark, 2, w - 3); fill(a, b, paper, 3, w - 3 - 1);
         each(a, b, (x, y, i) => { tone[i] = Math.min(5, tone[i] + 1); }, 3, w - 4);
-        line(4); line(6); ornament(B - 18, n); line(B - 8); line(B - 6);
+        fill(3, 6, label); ornament(B - 18, n); line(B - 8); line(B - 6);
     } else if (kind === 'paper') {
         fill(1, 9, label); shift(10, -1); fill(B - 16, B - 1, label); shift(B - 17, 1);
         const ring = [[0, 0], [1, 0], [2, 1], [3, 2], [3, 3], [2, 4], [1, 5], [0, 5]];
@@ -76,11 +82,11 @@ export function paintSpine(canvas, { kind, w, h, seed }, ink, bare = false) {
         ornament(6, n); ornament(B - 11, n + 1);
         for (const [x, y] of [[4, 17], [5, 17], [4, 18]]) { gold(x, y); gold(w - 1 - x, y); gold(x, B - 18 - (y - 17)); gold(w - 1 - x, B - 18 - (y - 17)); }
     } else if (kind === 'half') {
-        fill(1, 14, dark); fill(B - 14, B - 1, dark); line(15); line(B - 15); shift(16, -1); shift(B - 13, -1);
+        fill(1, 14, label); fill(B - 14, B - 1, label); line(15); line(B - 15); shift(16, -1); shift(B - 13, -1);
         rib(5); rib(B - 9); ornament(9, n);
         each(17, B - 16, (x, y, i) => { if (y % 4 === 0 && x > 2 && x < w - 3) tone[i]--; });
     } else if (kind === 'plain') {
-        line(4); line(5); line(B - 13); both(0, B - 9); both(1, B - 8); both(0, B - 7); line(B - 4); line(B - 3);
+        fill(3, 6, label); line(2); line(7); line(B - 13); both(0, B - 9); both(1, B - 8); both(0, B - 7); line(B - 4); line(B - 3);
     } else if (kind === 'folk') {
         // A woven pattern on the lower part, as on hand-bound notebooks.
         fill(B - 27, B - 1, label); line(B - 28); shift(B - 26, -1);
