@@ -64,7 +64,7 @@ function dye(t) {
     if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own, K.tone)));
     return dyed.get(k);
 }
-const tint = b => K.tint(b, dye(b.t), S.settings().photos[b.t.name]?.[0]);
+const tint = b => K.tint(b, dye(b.t), S.settings().photos[b.t.name]?.[0], b.t.look);
 
 function book(o) {
     const { t, tag } = o, b = { ...K.item(o), t }, { el } = b;

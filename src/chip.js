@@ -36,19 +36,21 @@ function plate(w, H, page) {
     plates.set(key, url);
     return url;
 }
-export default ({ h }) => ({
+export default ({ h, L }) => ({
     css: () => css,
     font: ['Theme Chip', './font/chip.woff2', '500 800'],
     words: { unit: '묶음', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요. 여러 장 넣고, 눌러서 맨 앞 사진을 바꿔요.' },
     dye: d => `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()});--i:rgb(${d.ink.join()});`,
     item({ t, tag }) {
-        const art = h('span.art', {}, h('b', {}, h('span', {}, t.name)), h('u')), chip = h('span.chip', {}, art);
+        const art = h('span.art', {}, h('i.say', {}, h('i'), h('i')), h('b', {}, h('span', {}, t.name)), h('u')), chip = h('span.chip', {}, art);
         const mark = tag && h('em', {}, tag);
         return { el: h('button.rec', {}, chip, mark || null), art, chip, mark };
     },
-    tint(b, dye, photo) {
-        b.art.classList.toggle('photo', !!photo);
-        b.chip.style.cssText = dye;
+    /** Below the name: the photo, or else a tiny chat in the real colours of the theme. */
+    tint(b, dye, photo, look) {
+        const s = photo ? null : L.scene(look);
+        b.art.classList.toggle('photo', !!photo); b.art.classList.toggle('chat', !!s);
+        b.chip.style.cssText = dye + (s ? `--p:${s.page};--pb:${s.bot};--pu:${s.user};--pt:${s.text};--pq:${s.quote};--pm:${s.mine};` : '');
         b.art.style.backgroundImage = photo ? `url("${photo}")` : '';
     },
     head: g => h('button.sign', {}, h('b', {}, g.title), h('small', {}, `${g.items.length}개`), h('span', { icon: 'more' })),
@@ -58,7 +60,7 @@ export default ({ h }) => ({
         return { badge, el: h('button.pack', {}, h('span.box', {}, h('span.cap', {}, h('b', {}, g.title), badge), h('span.tray', {}, minis.map(d => h('i', { style: d }))))) };
     },
     layout({ groups, recent, view, width, open, flat }) {
-        const wide = width - 14, cols = Math.max(3, Math.floor(wide / (wide < 480 ? 88 : 104))), cell = Math.floor(wide / cols), w = cell - 8, tall = Math.round(w * 1.14) + 7, rows = [];
+        const wide = width - 14, cols = Math.max(3, Math.floor(wide / (wide < 480 ? 88 : 104))), cell = Math.floor(wide / cols), w = cell - 8, tall = Math.max(Math.round(w * 1.14), 107) + 7, rows = [];
         const title = g => rows.push({ cls: 'aisle', high: 44, things: [{ g }] });
         const chips = list => { for (let i = 0; i < list.length; i += cols) rows.push({ cls: 'cells', high: tall + 12, things: list.slice(i, i + cols) }); };
         const plain = g => g.items.map(t => ({ t }));

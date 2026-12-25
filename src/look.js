@@ -253,6 +253,19 @@ export function colors(look) {
     return { text, em, quote, bar, chat, user, bot, line, back };
 }
 
+/** The real colours of a theme's chat as solid ones: page, both bubbles, letters and quotes. null while they are not known. */
+const scenes = new WeakMap();
+export function scene(look) {
+    if (!look?.[0]?.[0]) return null;
+    if (scenes.has(look)) return scenes.get(look);
+    const p = colors(look), { bg } = palette(p);
+    const on = (c, u) => over(rgba(/gradient\(/.test(c || '') ? c.match(/(?:rgb|hsl|oklch|oklab|lch|lab)a?\([^()]*\)|#[\da-f]{3,8}/i)?.[0] : c), u) || u;
+    const bot = on(p.bot, bg), user = on(p.user, bg);
+    const out = { page: css(bg), bot: css(bot), user: css(user), text: css(on(p.text, bot)), quote: css(on(p.quote, bot)), mine: css(on(p.text, user)) };
+    scenes.set(look, out);
+    return out;
+}
+
 export const breathe = () => new Promise(r => setTimeout(r, 0));
 
 /** Groups themes by series name. The Custom CSS only decides for themes whose names say nothing, because one author often reuses it for unrelated series. */

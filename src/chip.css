@@ -58,7 +58,14 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .art b span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .art u { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: var(--a); text-decoration: none; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 /* With a picture, the name keeps its place and the label fades into the picture below it. */
-.photo b { padding-bottom: 20px; background: linear-gradient(var(--c) calc(100% - 20px), transparent); } .photo b span { -webkit-line-clamp: 2; }
+.photo b { padding-bottom: 20px; background: linear-gradient(var(--c) calc(100% - 20px), transparent); }
+/* Without a photo, a small screen shows a chat in the real colours of the theme. Always the same size, clear of two lines of name. */
+.say { display: none; } .chat .say { display: block; position: absolute; left: 0; right: 0; bottom: 9px; height: 31px; background: var(--p); }
+.chat b { background: var(--c); } /* a third line covers the top of the screen */
+.say i { position: absolute; border-radius: 3px; background: no-repeat var(--pb); }
+.say i:first-child { left: 4px; right: 24%; top: 4px; height: 12px; background-image: linear-gradient(var(--pt), var(--pt)), linear-gradient(var(--pq), var(--pq)); background-size: 42% 2px, 70% 2px; background-position: 5px 3px, 5px 7px; }
+.say i:last-child { left: 40%; right: 4px; bottom: 4px; height: 9px; background-color: var(--pu); background-image: linear-gradient(var(--pm), var(--pm)); background-size: 62% 2px; background-position: 5px 50%; }
+.now .chat .say { bottom: 16px; height: 24px; } .now .chat .say i:first-child { top: 3px; height: 8px; background-size: 42% 0, 70% 2px; background-position: 5px 3px, 5px 3px; } .now .chat .say i:last-child { bottom: 3px; }
 .rec em { position: absolute; left: 1px; top: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; font-size: 12.5px; line-height: 22px; font-style: normal; text-align: center; background: var(--ink); color: var(--bg); }
 .now .chip, .picked .chip { background: var(--go); }
 .now .art u { display: block; height: 16px; background: var(--go); color: var(--gok); } .now .art u::before { content: "쓰는 중"; }
