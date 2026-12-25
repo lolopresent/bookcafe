@@ -72,11 +72,14 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .head { --band: var(--acc) 2px 14px / var(--w) 12px, var(--acc) 2px calc(100% - 12px) / var(--w) 2px; }
 .foot { --band: var(--acc) 2px calc(100% - 14px) / var(--w) 12px, var(--acc) 2px 12px / var(--w) 2px; }
 .lines { --band: var(--acc) 2px 12px / var(--w) 2px, var(--acc) 2px 16px / var(--w) 2px, var(--acc) 2px calc(100% - 16px) / var(--w) 2px, var(--acc) 2px calc(100% - 12px) / var(--w) 2px; }
-.photo-spine { box-shadow: inset 0 0 0 2px var(--c0); background: var(--band), linear-gradient(90deg, transparent 2px, rgba(255,250,235,.28) 2px 8px, transparent 8px calc(100% - 8px), rgba(10,4,10,.3) calc(100% - 8px)) 2px 2px / var(--w) calc(100% - 4px), var(--photo) 50% / cover, var(--c0); background-repeat: no-repeat; }
+/* A photo is printed into the lower part of an ordinary cover and fades out towards the name. */
+.photo-spine::after { content: ""; position: absolute; left: 4px; right: 4px; top: 40%; bottom: 20px; opacity: .62; pointer-events: none; image-rendering: auto;
+  background: linear-gradient(90deg, rgba(255,250,235,.22) 4px, transparent 4px calc(100% - 6px), rgba(10,4,10,.28) calc(100% - 6px)), var(--photo) 50% / cover; -webkit-mask-image: linear-gradient(transparent, #000 75%); mask-image: linear-gradient(transparent, #000 75%); }
+.photo-spine.foot::after { bottom: 28px; } .photo-spine.head::after { bottom: 14px; }
 .spine b { position: absolute; left: 0; right: 2px; top: 26px; bottom: 18px; margin: 0 auto; width: max-content; max-width: calc(100% - 8px); writing-mode: vertical-rl; font: 400 12px/16px var(--px); text-align: start; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 /* Every name starts at the same height, whatever the bands look like. */
 .spine b { top: 28px; bottom: 16px; } .foot b { bottom: 28px; } .lines b { bottom: 20px; }
-.photo-spine b { min-width: 20px; bottom: auto; max-height: calc(100% - 40px); padding: 4px 0; margin-top: -4px; background: var(--c3); }
+.photo-spine b { z-index: 1; text-shadow: 0 0 2px var(--c3), 0 0 3px var(--c3), 0 0 4px var(--c3), 0 0 6px var(--c3); }
 .spine u { display: none; position: absolute; left: calc(50% - 11px); top: -20px; width: 22px; height: 14px; background: var(--gold); clip-path: polygon(0 0,100% 0,100% 28%,82% 28%,82% 57%,64% 57%,64% 100%,36% 100%,36% 57%,18% 57%,18% 28%,0 28%); }
 .now { transform: translateY(-8px); } .now u { display: block; }
 .fav::before { content: ""; position: absolute; right: 7px; top: -8px; width: 8px; height: 34px; background: #d8404a; box-shadow: inset 2px 0 #ff8a7a, inset -2px 0 #8a1c34; clip-path: polygon(0 0,100% 0,100% 100%,75% 100%,75% 94%,25% 94%,25% 100%,0 100%); z-index: 1; }

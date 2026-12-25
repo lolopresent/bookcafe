@@ -57,8 +57,8 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .art b { position: absolute; left: 0; right: 0; top: 0; padding: 4px 5px 2px; font-size: 12px; font-weight: 700; line-height: 1.28; letter-spacing: -.02em; color: var(--i); }
 .art b span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .art u { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: var(--a); text-decoration: none; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
-/* With a picture, the name keeps its place, on a solid plate; the picture shows below it. */
-.photo b { bottom: auto; padding-bottom: 4px; background: var(--c); } .photo b span { -webkit-line-clamp: 2; } .photo u { display: none; }
+/* With a picture, the name keeps its place and the label fades into the picture below it. */
+.photo b { padding-bottom: 20px; background: linear-gradient(var(--c) calc(100% - 20px), transparent); } .photo b span { -webkit-line-clamp: 2; }
 .rec em { position: absolute; left: 1px; top: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; font-size: 12.5px; line-height: 22px; font-style: normal; text-align: center; background: var(--ink); color: var(--bg); }
 .now .chip, .picked .chip { background: var(--go); }
 .now .art u { display: block; height: 16px; background: var(--go); color: var(--gok); } .now .art u::before { content: "쓰는 중"; }
