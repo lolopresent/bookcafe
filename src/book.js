@@ -15,7 +15,7 @@ export default ({ h, L, here }) => ({
         gothic: ['부크크 고딕', 'Bookk Gothic', GOTHIC],
         myungjo: ['부크크 명조', 'Bookk Myungjo', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkMyungjo-Bd.woff2'],
     },
-    words: { name: '테마 북카페', unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.' },
+    words: { name: '테마 북카페', unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요.\n여러 장 넣고, 눌러서 표지를 바꿔요.' },
     dye: d => `${A.tonesCss(d)}color:${d.title()};`,
     item: ({ t, shape }) => ({ el: h(`button.spine.${shape.kind}${shape.over ? '.over' : ''}`, {}, h('b', {}, ...upright(h, t.name)), h('u')), shape }),
     tint(b, dye, photo) {

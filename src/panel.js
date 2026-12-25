@@ -17,7 +17,7 @@ const I = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     heart: '<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
     more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', ok: '<path d="M20 6 9 17l-5-5"/>',
-    down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', back: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+    save: '<path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', back: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
     pen: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6"/>', look: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/><path d="M15 3v18M20 3v18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     pick: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>', img: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4L6 21"/>',
 };
@@ -36,6 +36,7 @@ function h(tag, props = {}, ...kids) {
     return e;
 }
 const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: name, title: label, 'aria-label': label, onclick });
+const quick = (name, label, full, onclick, cls = '') => h(`button.plain${cls}`, { title: full, 'aria-label': full, onclick }, h('span', { icon: name }), label);
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
 const say = (m, kind = 'success') => toastr[kind](m, W?.name || '테마 쇼케이스');
 
@@ -452,7 +453,7 @@ async function detail(name) {
     let next = null;
     await sheet(end => {
         const css = t.custom_css || '';
-        const list = S.slots(css), urls = [], files = [];
+        const list = S.slots(css), urls = [], files = [], back = [];
         const card = h('div.card.wide');
         const photos = h('div.photos');
         const drawPhotos = () => photos.replaceChildren(...(s.photos[name] || []).map((src, i) => h('div.photo', {}, h('img', { src, alt: '', loading: 'lazy' }), i === 0 && h('em', {}, W.cover),
@@ -480,7 +481,7 @@ async function detail(name) {
             const p = progress('그림 저장하는 중');
             try {
                 for (const [i, f] of files.entries()) if (f && !urls[i]) urls[i] = await S.upload(f, false);
-                const made = S.fill(css, list, urls);
+                const made = await S.lighten(S.fill(css, list, urls, back));
                 const before = S.current();
                 if (as) { await S.saveAs({ ...t, custom_css: made }, as); S.apply(as); } else await S.saveCss(name, made);
                 undoTo ??= before === (as || name) ? null : before;
@@ -511,14 +512,16 @@ async function detail(name) {
             const show = src => pic.replaceChildren(src ? h('img', { src, alt: '', loading: 'lazy', onerror() { this.replaceWith(h('i', { icon: 'img' })); } }) : h('i', { icon: 'img' }));
             const state = h('small', {}, sl.url ? '그림 있음' : '비어 있는 자리');
             show(sl.url);
-            return h('div.slot', {}, pic, h('div', {}, h('b', { title: sl.label }, sl.label), state), h('button.plain', { onclick: () => chooseFiles('image/*', false, ([f]) => {
-                files[i] = f; urls[i] = null; f.show = URL.createObjectURL(f); show(f.show); state.textContent = '바꿨어요 (저장 전)'; state.className = 'hot'; save1.disabled = save2.disabled = false;
+            return h('div.slot', {}, pic, h('div', {}, h('b', { title: sl.label }, sl.label), state), sl.back && h('button.plain', { title: '바꾸기 전 그림으로', onclick: () => {
+                files[i] = null; urls[i] = null; back[i] = true; show(sl.before); state.textContent = '저장 전'; state.className = 'hot'; save1.disabled = save2.disabled = false;
+            } }, '원래대로'), h('button.plain', { onclick: () => chooseFiles('image/*', false, ([f]) => {
+                files[i] = f; urls[i] = null; back[i] = false; f.show = URL.createObjectURL(f); show(f.show); state.textContent = '저장 전'; state.className = 'hot'; save1.disabled = save2.disabled = false;
             }) }, sl.url ? '바꾸기' : '넣기'));
         });
 
         card.append(h('div.top', {}, h('h3', {}, name), heart(() => name), ico('x', '닫기', () => end())),
-            h('div.acts', { style: 'justify-content:flex-start' },
-                h('button.plain', { onclick: async () => {
+            h('div.quick', {},
+                quick('pen', '이름', '이름 바꾸기', async () => {
                     if (S.current() === name && !await guard()) return;
                     const to = await askText('테마 이름 바꾸기', name, v => S.nameProblem(v, name));
                     if (!to) return;
@@ -531,13 +534,13 @@ async function detail(name) {
                         p.end(); end(); await draw(true);
                         clean ? say('이름을 바꿨어요.') : say('새 이름으로 저장했지만 옛 이름 테마가 남아 있어요.', 'warning');
                     } catch (e) { p.end(); console.error('[bookcafe]', e); say('이름을 바꾸지 못했어요. 원래 테마는 그대로 있어요.', 'error'); }
-                } }, '이름 바꾸기'),
-                h('button.plain', { onclick: () => { next = () => shelfSheet([name]); end(); } }, `${W.unit}에 넣기`),
-                h('button.plain', { onclick: () => saveFiles([name]) }, '파일로 받기'),
-                h('button.plain.warn', { onclick: async () => { if (await removePicked([name])) end(); } }, '지우기')),
+                }),
+                quick('plus', W.unit, `${W.unit}에 넣기`, () => { next = () => shelfSheet([name]); end(); }),
+                quick('save', '받기', '파일로 받기', () => saveFiles([name])),
+                quick('trash', '지우기', '테마 지우기', async () => { if (await removePicked([name])) end(); }, '.warn')),
             h('div.block', {}, h('h4', {}, '테마 속 그림'),
-                h('p', {}, list[0].add ? '이 테마에는 그림 자리가 없어서, 채팅 뒤에 깔리는 배경 그림을 넣을 수 있어요.' : '화면에 실제로 나오는 그림이에요. 바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)),
-            h('div.block', {}, h('h4', {}, W.color), h('p', {}, `${W.colorHelp} 테마 색에서 고르거나 ‘+’로 직접 골라요. 테마는 그대로예요.`), colorRow),
+                h('p', {}, list[0].add ? '그림 자리가 없는 테마예요.\n대신 채팅 뒤에 배경 그림을 넣을 수 있어요.' : '이 테마 화면에 나오는 그림이에요.\n바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)),
+            h('div.block', {}, h('h4', {}, W.color), h('p', {}, `${W.colorHelp}\n‘+’로 직접 고를 수도 있어요.`), colorRow),
             h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos));
         return card;
     });

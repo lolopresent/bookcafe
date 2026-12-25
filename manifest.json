@@ -3,7 +3,7 @@
     "loading_order": 100,
     "js": "index.js",
     "author": "lolopresent",
-    "version": "2.5.2",
+    "version": "2.6.0",
     "homePage": "https://github.com/lolopresent/bookcafe",
     "auto_update": true
 }

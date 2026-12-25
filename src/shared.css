@@ -37,3 +37,9 @@
   .tools .find, .tools.seeking .find { display: flex; flex: 1; max-width: none; margin-left: 0; padding-right: 8px; } .tools .seek, .tools.seeking .unseek { display: none; }
   .tools.seeking .tone, .tools.seeking .looks { display: inline-flex; }
 }
+/* One theme: four short buttons in a row, and texts that break between sentences. */
+.quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.quick button { flex-direction: column; gap: 5px; min-height: 60px; padding: 8px 2px; font-size: 13.5px; }
+.quick svg { width: 19px; height: 19px; }
+.card p { white-space: pre-line; text-wrap: pretty; }
+.slot .plain { padding: 0 11px; }

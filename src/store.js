@@ -432,18 +432,51 @@ export function slots(css) {
     }
     // A theme without any place for a picture can still get one behind the chat.
     if (!found.length) found.push({ url: '', at: [], add: true, label: '배경 그림' });
+    const was = memo(css);
+    for (const s of found) {
+        const old = s.url && was.find(w => w[0] === s.url);
+        if (old || s.url && css.includes(added(s.url))) { s.back = true; s.before = old ? /url\(\s*["']?([^"')]*)/.exec(old[1])?.[1] || '' : ''; }
+    }
     return found;
 }
 const PLACES = [[/send_form|send_textarea|input/i, '입력창'], [/top-bar|top-settings|topbar/i, '위쪽 막대'], [/is_user="?true|user/i, '내 말풍선 쪽'],
     [/is_user="?false|char|bot/i, '캐릭터 말풍선 쪽'], [/avatar/i, '프로필 사진 쪽'], [/nav-panel|drawer/i, '옆 창'], [/#bg|body|html|back|bg/i, '배경'], [/#chat|#sheld/i, '채팅창'], [/\.mes/i, '말풍선']];
 
-export function fill(css, list, urls) {
-    const edits = list.flatMap((s, i) => urls[i] ? s.at.map(a => [a, urls[i]]) : []).sort((a, b) => b[0][0] - a[0][0]);
-    for (const [[from, to], url] of edits) css = `${css.slice(0, from)}url("${url.replace(/["\\\n]/g, encodeURIComponent)}")${css.slice(to)}`;
+// What a picture replaced is written down at the very end of the CSS, so it stays with the theme through renaming and copying: [new address, old text].
+const MEMO = /\n?\/\* bookcafe-was (.*?) \*\//gs;
+function memo(css) { try { return JSON.parse([...css.matchAll(MEMO)].pop()?.[1] || '[]'); } catch { return []; } }
+const withMemo = (css, was) => css.replace(MEMO, '') + (was.length ? `\n/* bookcafe-was ${JSON.stringify(was).replace(/\*\//g, '*\\/')} */` : '');
+const quoted = url => url.replace(/["\\\n]/g, encodeURIComponent);
+const added = url => `\n/* 배경 그림 */\n#bg1, #bg_custom { background-image: url("${quoted(url)}") !important; background-size: cover !important; background-position: center !important; }\n`;
+
+/** Puts new pictures in their places. Where `back` is true, what the author had there returns instead. */
+export function fill(css, list, urls, back = []) {
+    let was = memo(css);
+    const edits = [], gone = [];
     list.forEach((s, i) => {
-        if (s.add && urls[i]) css += `\n/* 배경 그림 */\n#bg1, #bg_custom { background-image: url("${urls[i].replace(/["\\\n]/g, encodeURIComponent)}") !important; background-size: cover !important; background-position: center !important; }\n`;
+        if (!back[i] && (!urls[i] || s.add)) return;
+        const old = s.url && was.find(w => w[0] === s.url), own = s.url && css.includes(added(s.url));
+        if (old) was = was.filter(w => w !== old);
+        if (back[i]) { if (own) gone.push(added(s.url)); else if (old) edits.push(...s.at.map(a => [a, old[1]])); return; }
+        if (!own) was.push([quoted(urls[i]), old ? old[1] : css.slice(...s.at[0])]);
+        edits.push(...s.at.map(a => [a, `url("${quoted(urls[i])}")`]));
     });
-    return css;
+    for (const [[from, to], text] of edits.sort((a, b) => b[0][0] - a[0][0])) css = css.slice(0, from) + text + css.slice(to);
+    for (const block of gone) css = css.replace(block, () => '');
+    css = css.replace(MEMO, '');
+    list.forEach((s, i) => { if (s.add && urls[i]) css += added(urls[i]); });
+    return withMemo(css, was);
+}
+/** A big picture that was written into the CSS itself is kept as a file, so the theme does not grow by remembering it. */
+export async function lighten(css) {
+    const was = memo(css);
+    let changed = false;
+    for (const w of was) {
+        const data = w[1].length > 4000 && /data:image\/[^"')\s]+/.exec(w[1])?.[0];
+        if (!data) continue;
+        try { w[1] = `url("${quoted(await upload(await (await fetch(data)).blob(), false))}")`; changed = true; } catch { /* kept as it is */ }
+    }
+    return changed ? withMemo(css, was) : css;
 }
 
 /** Pictures kept on this server are put inside the file, so a downloaded theme works anywhere. */
@@ -454,5 +487,5 @@ async function packPictures(t) {
         if (!/^\/?user\/images\//.test(s.url)) return null;
         try { const r = await fetch(s.url.replace(/^\/?/, '/')); return r.ok ? await base64(await r.blob()) : null; } catch { return null; }
     }));
-    return { ...t, custom_css: fill(t.custom_css, list, urls) };
+    return { ...t, custom_css: fill(t.custom_css, list, urls).replace(MEMO, '') };
 }
