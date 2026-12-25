@@ -148,22 +148,19 @@ export function dyes(p, own) {
     const cloth0 = rgb(l, c, h), far = x => Math.hypot(lch(x)[0] - l, (lch(x)[1] - c) * 1.5);
     const lively = [...accents.slice(0, 2), ...surfaces].filter(x => C(x) > .035).sort((a, b) => (C(b) + far(b) * .25) - (C(a) + far(a) * .25))[0] || accents[0] || cloth0;
     let [al, ac, ah] = lch(lively);
-    // Shown as they are, most dark themes would be a row of near-black boxes. Colours are lifted, and a colourless background borrows a tint from the accent.
+    // Everything is shown in pastel: the theme decides the hue, how colourful it is, and whether it is on the pale or the deeper side.
     if (!own) {
-        const plainBg = c < .03 && ac > .035;
-        if (plainBg) { h = ah; c = l > .7 ? .03 : .085; }
-        else if (c > .012) c = clamp(c * 1.45, .05, .18);
-        l = l < .62 ? .43 + l * .3 : Math.max(l, .8);
-        l = clamp(l, .43, .96);
+        if (c < .03 && ac > .035) { h = ah; c = .05 + ac * .22; } // a colourless background borrows a tint from the accent
+        const pale = clamp((l - .3) / .6, 0, 1);
+        c = c > .012 ? clamp(c * .8, .06, .095) * (1 - pale * .35) : c;
+        l = .825 + pale * .115;
     }
     const cloth = rgb(l, c, h);
-    ac = ac > .02 ? clamp(ac * 1.25, .08, .18) : ac;
-    // The accent keeps its hue and only moves in lightness until it stands clear of the cloth.
-    al = l > .7 ? Math.min(al, l - .2) : Math.max(al, l + .24, .78);
-    al = clamp(al, .55, .9);
-    const label = rgb(al, ac, ah);
-    // A step between the two, for the smaller shape on the sleeve.
-    const mid = rgb(clamp(l * .4 + al * .6, .66, .82), ac > .02 ? Math.max(ac * .85, .07) : Math.min(c, .05), ac > .02 ? ah : h);
+    if (ac > .02) ac = clamp(ac * .85, .07, .12);
+    // The accent keeps its hue and stays clear of the cloth: deeper on pale ones, almost white on the others.
+    al = l > .875 ? l - .19 : Math.min(l + .13, .955);
+    const label = rgb(clamp(al, .45, .955), al > l ? ac * .6 : ac, ah);
+    const mid = rgb(l > .875 ? .82 : .765, ac > .02 ? ac * .85 : Math.min(c, .04), ac > .02 ? ah : h);
     // The name keeps the hue of the chip and always reads clearly on it.
     const dark = rgb(.2, Math.min(c, .05), h), light = rgb(.97, Math.min(c, .02), h);
     const ink = contrast(dark, cloth) > contrast(light, cloth) ? dark : light;
@@ -171,7 +168,7 @@ export function dyes(p, own) {
     const title = () => { // the theme's own text colour, moved until it reads well on the cloth
         const up = lum(cloth) < .2;
         let t = text;
-        for (let i = 0; i < 10 && contrast(t, cloth) < 5; i++) t = mix(t, up ? [255, 252, 244] : [26, 16, 20], .3);
+        for (let i = 0; i < 10 && contrast(t, cloth) < 7.5; i++) t = mix(t, up ? [255, 252, 244] : [26, 16, 20], .3);
         return css(t);
     };
     return { cloth, label, mid, ink, title, key: { l, c, h, ah, ac } };
