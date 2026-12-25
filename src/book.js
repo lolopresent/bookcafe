@@ -6,6 +6,7 @@ const ROW = 216; // --rh in book.css
 const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h('span', {}, x) : x);
 export default ({ h, L, here }) => ({
     css: () => css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`),
+    tone: 'cloth',
     font: ['Galmuri Cafe', './font/book.woff2', '400'],
     words: { unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.' },
     dye: d => `${A.tonesCss(d)}color:${d.title()};`,

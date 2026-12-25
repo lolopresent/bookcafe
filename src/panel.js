@@ -58,7 +58,7 @@ function dress() {
 const dyed = new Map();
 function dye(t) {
     const own = S.settings().colors[t.name] || '', k = own + (t.look?.[0].join('|') || '');
-    if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own)));
+    if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own, K.tone)));
     return dyed.get(k);
 }
 const tint = b => K.tint(b, dye(b.t), S.settings().photos[b.t.name]?.[0]);
@@ -430,7 +430,7 @@ async function detail(name) {
             const set = v => { if (v) s.colors[name] = v; else delete s.colors[name]; S.save(); recover(); drawColors(); };
             const list_ = [...new Set([bg, ...surfaces, ...accents].map(hex))].slice(0, 6);
             const other = own && !list_.includes(own);
-            const input = h('input', { type: 'color', value: own || hex(L.dyes(p).cloth), 'aria-label': `${W.color} 직접 고르기`, onchange: e => set(e.target.value) });
+            const input = h('input', { type: 'color', value: own || hex(L.dyes(p, '', K.tone).cloth), 'aria-label': `${W.color} 직접 고르기`, onchange: e => set(e.target.value) });
             colorRow.replaceChildren(h('button.plain', { 'aria-pressed': !own, onclick: () => set('') }, '자동'),
                 ...list_.map(c => h('button.dye', { style: `--d:${c}`, title: c, 'aria-label': `${W.color} ${c}`, 'aria-pressed': own === c, onclick: () => set(c) })),
                 h('label.dye.own', { style: `--d:${other ? own : 'transparent'}`, title: '직접 고르기' }, other ? '' : h('i', { icon: 'plus' }), input));

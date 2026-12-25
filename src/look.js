@@ -138,7 +138,7 @@ export function palette(p) {
 }
 
 /** Dyes for a spine: cloth is the theme's background, the second colour is its accent. Both keep their hue. */
-export function dyes(p, own) {
+export function dyes(p, own, tone) {
     const { bg, surfaces, accents } = palette(p);
     const C = c => lch(c)[1];
     let base = own ? over(rgba(own), bg) : bg;
@@ -154,6 +154,13 @@ export function dyes(p, own) {
         const pale = clamp((l - .3) / .6, 0, 1);
         c = c > .012 ? clamp(c * .8, .06, .095) * (1 - pale * .35) : c;
         l = .825 + pale * .115;
+    }
+    if (tone === 'cloth') { // cloth-bound books: the same hues, but fuller and deeper than pastel
+        if (!own) { const pale = clamp((l - .825) / .115, 0, 1); l = .69 + pale * .19; c = c > .012 ? clamp(c * 1.5, .085, .135) * (1 - pale * .45) : c; }
+        if (ac > .02) ac = clamp(ac * 1.25, .1, .16);
+        const up = l < .78, a2 = up ? l + .2 : l - .34;
+        const cloth = rgb(l, c, h), label = rgb(clamp(a2, .4, .93), up ? ac * .55 : ac, ah);
+        return { cloth, label, mid: label, ink: cloth, title: () => css(rgb(l < .6 ? .97 : .24, .045, h)), key: { l, c, h, ah, ac } };
     }
     const cloth = rgb(l, c, h);
     if (ac > .02) ac = clamp(ac * .85, .07, .12);
