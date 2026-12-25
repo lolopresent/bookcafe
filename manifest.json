@@ -1,9 +1,9 @@
 {
-    "display_name": "🎨 쇼케이스",
+    "display_name": "🛍️ 테마 쇼케이스",
     "loading_order": 100,
     "js": "index.js",
     "author": "lolopresent",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "homePage": "https://github.com/lolopresent/bookcafe",
     "auto_update": true
 }
