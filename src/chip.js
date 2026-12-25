@@ -67,7 +67,7 @@ export default ({ h, L }) => ({
         const per = Math.max(2, Math.floor(wide / 186));
         if (recent) { title(recent); chips(plain(recent).slice(0, cols)); }
         if (!flat) { // cases in rows; the open one spills its chips right below its row
-            if (recent) rows.push({ cls: 'gap', high: 12, things: [] });
+            if (rows.length || groups.length) rows.push({ cls: 'gap', high: 12, things: [] });
             for (let i = 0; i < groups.length; i += per) {
                 const row = groups.slice(i, i + per), g = row.find(g => g.title === open);
                 rows.push({ cls: 'packs', high: 112, things: row.map(g => ({ pack: g })) });

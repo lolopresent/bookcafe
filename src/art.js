@@ -15,7 +15,7 @@ export function shape(name, series) {
     let h = 74 + ((s >>> 5) % 4) * 4, n = lines(h * 2 - edge);
     while (h < 94 && lines(h * 2 - edge) > 1) h += 2;
     n = lines(h * 2 - edge);
-    return { kind, h, w: n === 1 ? 17 + (s >>> 9) % 2 : n === 2 ? 23 : 31 };
+    return { kind, over: n > 3, h, w: n === 1 ? 17 + (s >>> 9) % 2 : n === 2 ? 23 : 31 };
 }
 
 /** Outline, deep shade, shade, the colour itself, light, glint: one hue, only lighter or darker. */
