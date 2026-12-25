@@ -28,8 +28,7 @@ export default ({ h, L, here }) => ({
     },
     hero: (name, more) => [h('div.talk', {}, h('div', {}, h('p', {}, '지금 쓰는 테마'), h('h2', {}, name)), more)],
     /** Books are packed onto boards by width. */
-    layout({ groups, recent, view, width }) {
-        if (recent) groups = [{ ...recent, title: recent.short }, ...groups];
+    layout({ groups, view, width }) {
         const wide = width - A.POST * 2 - 12, rows = [];
         let row = null, left = 0;
         const put = (thing, w) => { if (!row || left < w) { row = { cls: 'board', high: ROW, things: [] }; left = wide; rows.push(row); } row.things.push(thing); left -= w; row.left = left; };

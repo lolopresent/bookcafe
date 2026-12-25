@@ -101,10 +101,10 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .peek { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + var(--topBarBlockSize, 40px) + 12px); width: min(430px, calc(100vw - 20px)); pointer-events: auto; background: var(--bg); padding: 6px 8px 8px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 .peek .line { display: flex; align-items: center; } .peek .line .icon { width: 40px; } .peek .line b { flex: 1; min-width: 0; font-size: 16px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peek .acts { flex-wrap: nowrap; padding: 2px 4px 2px; } .peek .acts button { flex: 1; padding: 0 6px; font-size: 14.5px; }
-@media (max-width: 480px) { .tools { flex-wrap: wrap; gap: 0; } .find { order: -1; flex: 1 0 100%; max-width: none; margin: 0 0 10px; } .tabs { max-width: none; flex: 1 0 100%; } .pickbar button { flex: 1; padding: 0 6px; } .pickbar strong { flex: 1 0 100%; }
+@media (max-width: 480px) { .pickbar button { flex: 1; padding: 0 6px; } .pickbar strong { flex: 1 0 100%; }
   .sheet:not(.busy) { place-items: end stretch; padding: 24px 0 0; } .sheet:not(.busy) .card { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
 
-.tools .looks { margin-bottom: 6px; } @media (max-width: 480px) { .tools { gap: 8px; } .tools .looks { margin: 0; } }
+.tools .plain { margin-bottom: 6px; }
 
 .hint { padding: 8px 15px 2px; font-size: 13px; color: var(--sub); word-break: keep-all; }
 
@@ -122,7 +122,4 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .pack[aria-expanded=true] .tray { background: var(--face); }
 .gap { height: 12px; contain: strict; } .gap.end { height: 20px; background: linear-gradient(var(--line), var(--line)) 50% 9px / calc(100% - 30px) 1.5px no-repeat; }
 @media (hover: hover) { .pack:hover .box { box-shadow: inset 0 0 0 2px var(--sub); } }
-.tones { display: flex; gap: 6px; padding: 10px 15px 2px; }
-.tones button { min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 600; background: var(--bg); color: var(--sub); }
-.tones small { margin-left: 5px; font-size: 12px; font-weight: 500; opacity: .8; }
-.tones button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.hero[hidden] + .case { margin-top: 12px; }

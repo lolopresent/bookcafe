@@ -5,7 +5,7 @@ import sharedCss from './shared.css';
 
 // How things look comes from chip.js or book.js, whichever was chosen. Only that one is downloaded.
 const here = f => new URL(f + new URL(import.meta.url).search, import.meta.url).href;
-const LOOKS = [['chip', '레코드샵'], ['book', '북카페']], loaded = {};
+const LOOKS = [['chip', '패키지'], ['book', '북카페']], loaded = {};
 let K, W;
 const chosen = () => S.settings().skin === 'book' ? 'book' : 'chip';
 const fetchLook = v => loaded[v] ||= import(here(`./${v}.js`)).then(m => m.default({ h, L, here })).catch(e => { delete loaded[v]; throw e; });
@@ -17,7 +17,7 @@ const I = {
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     heart: '<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
     more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', ok: '<path d="M20 6 9 17l-5-5"/>',
-    left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', back: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+    down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', back: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
     pen: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6"/>', look: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/><path d="M15 3v18M20 3v18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     pick: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>', img: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4L6 21"/>',
 };
@@ -39,7 +39,7 @@ const ico = (name, label, onclick, cls = 'icon') => h(`button.${cls}`, { icon: n
 const heart = get => { const b = ico('heart', '즐겨찾기', () => paint(toggleFav(get()))); const paint = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; b.sync = () => paint(S.settings().fav.includes(get())); b.sync(); return b; };
 const say = (m, kind = 'success') => toastr[kind](m, W?.name || '쇼케이스');
 
-let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase;
+let host, root, room, listBox, searchBox, pickBar, peekBar, hero, shelfCase, tools, toneBox, toneText, tonePick;
 let themes = [], groups = [], order = [], fresh = [], query = '';
 let picking = null; // Set of names while choosing several
 let undoTo = null, unsavedOk = false;
@@ -122,17 +122,26 @@ function darkTheme({ look }) {
     if (!shades.has(look)) shades.set(look, L.light(L.colors(look).text) >= .5);
     return shades.get(look);
 }
-function toneBar() {
-    const n = { '': themes.length, dark: themes.filter(t => darkTheme(t) === true).length, light: themes.filter(t => darkTheme(t) === false).length };
-    return h('div.tones', { role: 'group', 'aria-label': '밝기로 거르기' }, [['', '전체'], ['dark', '어두운'], ['light', '밝은']].map(([v, label]) =>
-        h('button', { 'aria-pressed': tone === v, onclick: () => { tone = v; draw(); } }, h('span', {}, label), h('small', {}, String(n[v])))));
+/** Dark or light only: one button beside the tabs. The phone's own picker opens when it is touched. */
+const TONES = [['', '전체'], ['dark', '어두운'], ['light', '밝은']];
+function toneButton() {
+    toneText = h('span');
+    tonePick = h('select', { 'aria-label': '어두운 테마, 밝은 테마 골라 보기', onchange: () => { tone = tonePick.value; draw(); } });
+    return toneBox = h('label.plain.tone', {}, toneText, h('span', { icon: 'down' }), tonePick);
 }
-/** The last few used, except the running one. Not repeated where the whole list is shown already. */
-function recentGroup() {
-    if (query || S.view() === 'mine') return null;
-    const by = new Map(themes.map(t => [t.name, t]));
-    const items = S.settings().recent.filter(n => n !== S.current()).map(n => by.get(n)).filter(t => t && inTone(t)).slice(0, 4);
-    return items.length ? { title: '최근에 쓴 테마', short: '최근', recent: true, items } : null;
+function toneState() {
+    const n = { '': themes.length, dark: themes.filter(t => darkTheme(t) === true).length, light: themes.filter(t => darkTheme(t) === false).length };
+    tonePick.replaceChildren(...TONES.map(([v, label]) => h('option', { value: v }, `${label} ${n[v]}개`)));
+    tonePick.value = tone;
+    toneText.textContent = TONES.find(([v]) => v === tone)[1];
+    toneBox.classList.toggle('on', !!tone);
+}
+/** On narrow screens the search box takes the place of the tabs only while it is used. */
+function seek(on) {
+    tools.classList.toggle('seeking', on);
+    if (on) return searchBox.focus();
+    searchBox.value = '';
+    if (query) { query = ''; draw(); }
 }
 const inTone = t => !tone || darkTheme(t) === (tone === 'dark');
 function drawHero() {
@@ -162,7 +171,7 @@ async function arrange() {
         out = [...m].filter(([, v]) => v.length).map(([title, v]) => ({ title, items: v.sort(([, a], [, b]) => (['흰색', '회색', '검정'].includes(title) ? turn(a.ah) - turn(b.ah) : Math.round((turn(a.h) - turn(b.h)) / 12) || a.l - b.l)).map(([t]) => t) }));
     }
     else if (S.view() === 'mine') {
-        out = [...s.shelves.map(x => ({ title: x.name, shelf: x, items: pull(x.items) })), { title: '즐겨찾기', items: pull(s.fav) }, { title: '최근에 쓴 테마', items: pull(s.recent) }]
+        out = [...s.shelves.map(x => ({ title: x.name, shelf: x, items: pull(x.items).sort((a, b) => az(a.name, b.name)) })), { title: '즐겨찾기', items: pull(s.fav).sort((a, b) => az(a.name, b.name)) }, { title: '최근에 쓴 테마', items: pull(s.recent) }]
             .filter(g => g.items.length || g.shelf);
     } else {
         const m = new Map();
@@ -194,7 +203,8 @@ function lay(where) {
     books.clear(); packs.clear(); watch();
     hero = h('div.hero', { hidden: !!query });
     shelfCase = h('div.case');
-    listBox.replaceChildren(hero, toneBar(), shelfCase);
+    listBox.replaceChildren(hero, shelfCase);
+    toneState();
     drawHero();
     if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
@@ -202,7 +212,7 @@ function lay(where) {
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '어두운' : '밝은'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
-    const { rows, style, css } = K.layout({ groups, recent: groups.length ? recentGroup() : null, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
+    const { rows, style, css } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
     shelfCase.style.cssText = style;
     if (css) shelfCase.append(h('style', { textContent: css }));
     const parts = document.createDocumentFragment();
@@ -419,6 +429,7 @@ async function addFiles(files) {
         if (done.length) {
             fresh = done;
             query = searchBox.value = '';
+            tools.classList.remove('seeking');
             themes = S.list();
             await draw();
         }
@@ -582,7 +593,7 @@ function onKey(e) {
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
     e.stopPropagation(); e.preventDefault();
     const top = [...root.querySelectorAll('.sheet')].pop();
-    top ? top.end() : picking ? pick(null) : close();
+    top ? top.end() : picking ? pick(null) : tools.classList.contains('seeking') ? seek(false) : close();
 }
 
 // ---------- choosing the look ----------
@@ -651,12 +662,13 @@ export async function open(shared) {
     const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.view(v); draw(); } }, t);
     room = h('div.room', { role: 'dialog', 'aria-label': W.name },
         h('div.head', {}, h('h1', {}, W.name, h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
-        h('div.tools', {}, h('div.tabs', {}, tab('name', '이름별'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', `내 ${W.unit}`)), h('label.find', {}, h('span', { icon: 'find' }), searchBox), h('button.plain.looks', { onclick: lookSheet }, [h('span', { icon: 'look' }), '모양'])),
+        tools = h('div.tools', {}, h('div.tabs', {}, tab('name', '가나다순'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', `내 ${W.unit}`)), toneButton(), ico('find', '이름 찾기', () => seek(true), 'plain.seek'), h('label.find', {}, h('span', { icon: 'find' }), searchBox, ico('x', '찾기 닫기', e => { e.preventDefault(); seek(false); }, 'unseek')), h('button.plain.looks', { onclick: lookSheet, title: '보는 모양', 'aria-label': '보는 모양 바꾸기' }, [h('span', { icon: 'look' }), h('b', {}, '모양')])),
         listBox, pickBar);
     room.ondragover = e => e.preventDefault();
     room.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length && !root.querySelector('.busy')) addFiles([...e.dataTransfer.files]); };
     peekBar = h('div.peek', { hidden: true });
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
+    if (query) tools.classList.add('seeking');
     dress();
     root.append(css, veil, peekBar);
     addFont(K.font[0], /^https/.test(K.font[1]) ? K.font[1] : here(K.font[1]), K.font[2]);

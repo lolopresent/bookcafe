@@ -8,5 +8,26 @@
 .sample { width: 96px; height: 62px; display: grid; gap: 4px; }
 .s-chip { grid-template: 1fr 1fr / repeat(3, 1fr); } .s-chip i { border-radius: 4px 4px 2px 2px; border: solid var(--m); border-width: 6px 3px 3px; background: linear-gradient(var(--c) 72%, var(--a) 72%); box-shadow: 0 3px 0 -1px #e2b341; }
 .s-book { grid-template: 1fr / repeat(9, 1fr); gap: 1px; align-items: end; border-bottom: 4px solid #8a5532; } .s-book i { height: 82%; background: linear-gradient(var(--c) 12%, var(--a) 12% 24%, var(--c) 24%); } .s-book i:nth-child(3n) { height: 100%; } .s-book i:nth-child(4n+1) { height: 90%; }
-@media (max-width: 480px) { .tools { flex-wrap: wrap; gap: 8px; } .tools .find { order: -2; flex: 1 0 60%; max-width: none; margin: 0; } .tools .looks { order: -1; margin: 0 2px; align-self: center; } .tools .tabs { flex: 1 0 100%; } .tools .tabs button { flex: 1; } }
 .letters .kind { padding: 12px 8px; } .letters .kind b { margin: 0; font-size: 17px; font-weight: 700; }
+/* One row: how to stand them, which to show, search, look. */
+.tools .plain { min-height: 36px; flex: none; }
+.looks b { font-weight: inherit; }
+.tone { position: relative; padding: 0 9px 0 12px; gap: 4px; cursor: pointer; }
+.tone svg { width: 14px; height: 14px; }
+.tone select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; font-size: 16px; cursor: pointer; }
+.tone option { color: #222; background: #fff; }
+.tone.on { background: var(--mark); color: var(--on-gold, var(--gok)); }
+.tone:focus-within { outline: 2px solid var(--mark); outline-offset: 3px; }
+.tools .seek, .unseek { display: none; }
+.seek svg { width: 17px; height: 17px; }
+@media (max-width: 680px) {
+  .tools { gap: 7px; }
+  .tools .tabs { flex: 1; min-width: 0; max-width: none; gap: 0; } .tools .tabs button { flex: 1 1 auto; padding: 0 3px; }
+  .tools .seek { display: inline-flex; width: 38px; padding: 0; }
+  .tools .looks { width: 38px; padding: 0; } .tools .looks b { display: none; }
+  .tools .find { display: none; }
+  .tools.seeking > * { display: none; }
+  .tools.seeking .find { display: flex; flex: 1; max-width: none; margin-left: 0; padding-right: 0; }
+  .seeking .unseek { display: grid; place-items: center; width: 42px; height: 38px; }
+}
+@media (max-width: 420px) { .tools { gap: 5px; padding-left: 8px; padding-right: 8px; } .tools .tabs button { font-size: 13px; padding: 0 1px; } .tools .tone { padding: 0 6px 0 8px; font-size: 13px; gap: 2px; } .tools .seek, .tools .looks { width: 34px; } }

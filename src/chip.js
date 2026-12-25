@@ -39,7 +39,7 @@ function plate(w, H, page) {
 export default ({ h, L }) => ({
     css: () => css,
     font: ['Theme Chip', './font/chip.woff2', '500 800'],
-    words: { name: '테마 레코드샵', unit: '묶음', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요. 여러 장 넣고, 눌러서 맨 앞 사진을 바꿔요.' },
+    words: { name: '테마 패키지', unit: '묶음', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요. 여러 장 넣고, 눌러서 맨 앞 사진을 바꿔요.' },
     dye: d => `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()});--i:rgb(${d.ink.join()});`,
     item({ t, tag }) {
         const art = h('span.art', {}, h('i.say', {}, h('i'), h('i')), h('b', {}, h('span', {}, t.name)), h('u')), chip = h('span.chip', {}, art);
@@ -59,13 +59,12 @@ export default ({ h, L }) => ({
         const badge = h('small');
         return { badge, el: h('button.pack', {}, h('span.box', {}, h('span.cap', {}, h('b', {}, g.title), badge), h('span.tray', {}, minis.map(d => h('i', { style: d }))))) };
     },
-    layout({ groups, recent, view, width, open, flat }) {
+    layout({ groups, view, width, open, flat }) {
         const wide = width - 14, cols = Math.max(3, Math.floor(wide / (wide < 480 ? 88 : 104))), cell = Math.floor(wide / cols), w = cell - 8, tall = Math.max(Math.round(w * 1.14), 107) + 7, rows = [];
         const title = g => rows.push({ cls: 'aisle', high: 44, things: [{ g }] });
         const chips = list => { for (let i = 0; i < list.length; i += cols) rows.push({ cls: 'cells', high: tall + 12, things: list.slice(i, i + cols) }); };
         const plain = g => g.items.map(t => ({ t }));
         const per = Math.max(2, Math.floor(wide / 186));
-        if (recent) { title(recent); chips(plain(recent).slice(0, cols)); }
         if (!flat) { // cases in rows; the open one spills its chips right below its row
             if (rows.length || groups.length) rows.push({ cls: 'gap', high: 12, things: [] });
             for (let i = 0; i < groups.length; i += per) {
