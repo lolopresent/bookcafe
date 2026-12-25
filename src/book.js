@@ -1,16 +1,18 @@
 // Look 2: the pixel-art book café.
 import * as A from './art.js';
 import css from './book.css';
+const GOTHIC = 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkGothic-Bd.woff2';
 const ROW = 216; // --rh in book.css
 /** Latin letters and digits stand upright, one below the other; a two-digit number sits side by side. Everything else follows the vertical line by itself. */
 const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h(/^\d\d$/.test(x) ? 'span.two' : /^\d+$/.test(x) ? 'span.num' : 'span', {}, x) : x);
 export default ({ h, L, here }) => ({
     css: () => css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`),
     tone: 'cloth',
-    font: ['Galmuri Cafe', './font/book.woff2', '400'],
+    // Buttons and headings. The same file as the first choice below, so nothing is fetched twice.
+    font: ['Bookk Gothic', GOTHIC, '400 700'],
     // Names on spines. The licence of these fonts asks for untouched files, so they come straight from Noonnu's address, and only the chosen one.
     names: {
-        gothic: ['부크크 고딕', 'Bookk Gothic', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkGothic-Bd.woff2'],
+        gothic: ['부크크 고딕', 'Bookk Gothic', GOTHIC],
         myungjo: ['부크크 명조', 'Bookk Myungjo', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkMyungjo-Bd.woff2'],
     },
     words: { name: '테마 북카페', unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요. 여러 장 넣고, 눌러서 표지를 바꿔요.' },

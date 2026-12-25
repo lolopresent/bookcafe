@@ -8,9 +8,9 @@ const hash = s => { let h = 7; for (const c of s) h = Math.imul(h ^ c.codePointA
 /** Three quiet bindings: a coloured head, a coloured foot, or two lines. A series shares one, and its height. Sizes in dots. */
 export function shape(name, series) {
     // How long each word is, in px, set in 14px letters from top to bottom.
-    const size = w => { let n = 0; for (const c of w) n += c.length > 1 ? 18 : /[\ufe0f\u200d]/.test(c) ? 0 : /[\u1100-\uffff]/.test(c) ? 14.3 : /\d/.test(c) ? 13.6 : /[A-Za-z]/.test(c) ? 11.8 : 9; return n; };
+    const size = w => { let n = 0; for (const c of w) n += c.length > 1 ? 18 : /[\ufe0f\u200d]/.test(c) ? 0 : /[\u1100-\uffff]/.test(c) ? 15.6 : /\d/.test(c) ? 13.6 : /[A-Za-z]/.test(c) ? 11.8 : 9; return n; };
     const list = name.normalize('NFC').split(/\s+/).filter(Boolean).map(size);
-    const lines = room => { let n = 1, at = 0; for (const w of list) { if (at && at + 6 + w > room) { n++; at = 0; } at += (at ? 6 : 0) + w; while (at > room) { n++; at -= room; } } return n; };
+    const lines = room => { let n = 1, at = 0; for (const w of list) { if (at && at + 7.5 + w > room) { n++; at = 0; } at += (at ? 7.5 : 0) + w; while (at > room) { n++; at -= room; } } return n; };
     const s = hash(series || name), kind = ['head', 'foot', 'lines'][s % 3], edge = { head: 45, foot: 57, lines: 49 }[kind]; // what the bands leave free: see .spine b in book.css
     let h = 74 + ((s >>> 5) % 4) * 4, n = lines(h * 2 - edge);
     while (h < 94 && lines(h * 2 - edge) > 1) h += 2;

@@ -659,7 +659,7 @@ export async function open(shared) {
     const veil = h('div.veil', { onclick: e => { if (e.target === veil && !root.querySelector('.sheet')) close(); } }, room);
     dress();
     root.append(css, veil, peekBar);
-    addFont(K.font[0], here(K.font[1]), K.font[2]);
+    addFont(K.font[0], /^https/.test(K.font[1]) ? K.font[1] : here(K.font[1]), K.font[2]);
     nameFont();
     let wide = innerWidth, sizing;
     onSize = () => { clearTimeout(sizing); sizing = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; draw(true); } }, 250); };
