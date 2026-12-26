@@ -9,7 +9,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export function settings() {
     const all = ctx().extensionSettings;
     const s = all.bookcafe ||= {};
-    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.photos ||= {}; s.colors ||= {};
+    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.photos ||= {}; s.big ||= {}; s.colors ||= {};
     return s;
 }
 export const save = () => ctx().saveSettingsDebounced();
@@ -371,12 +371,14 @@ const base64 = blob => new Promise((ok, no) => {
 });
 const FORMAT = { 'image/png': 'png', 'image/apng': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp' };
 
-async function shrink(file, max) {
+/** `part`: { x, y, w, h } in the picture's own pixels, or nothing for all of it. */
+async function shrink(file, max, part) {
     const bmp = await createImageBitmap(file);
-    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const { x, y, w, h } = part || { x: 0, y: 0, w: bmp.width, h: bmp.height };
+    const k = Math.min(1, max / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
     bmp.close();
     const b = await new Promise(r => c.toBlob(r, 'image/webp', .82));
     return b || file;
@@ -394,9 +396,29 @@ export async function upload(file, cover) {
     return '/' + String(path).replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(p => encodeURIComponent(decodeURIComponent(p))).join('/');
 }
 
+/** A chip photo: the small one is the part that shows on the chip, the large one is the whole picture for looking at closely and cutting again. */
+export async function uploadCover(file, part) {
+    const small = await upload(await shrink(file, 480, part), true);
+    try { settings().big[small] = await upload(await shrink(file, 1600), false); } catch (e) { console.warn('[bookcafe]', e); /* the small one is shown instead */ }
+    return small;
+}
+export const bigPhoto = path => settings().big[path] || path;
+export const photoFile = async path => { const r = await fetch(bigPhoto(path)); if (!r.ok) throw new Error(`photo ${r.status}`); return r.blob(); };
+/** Shows another part of a photo that is already there. The whole picture stays as it was. */
+export async function recut(name, path, file, part) {
+    const s = settings(), small = await upload(await shrink(file, 480, part), true), list = s.photos[name];
+    s.big[small] = bigPhoto(path);
+    list[list.indexOf(path)] = small;
+    dropPhoto(path);
+}
+
 export function dropPhoto(path) {
-    if (Object.values(settings().photos).some(l => l.includes(path))) return; // another version still uses it
-    post('/api/images/delete', { path: decodeURIComponent(path) }).catch(() => { /* the leftover file is harmless */ });
+    const { photos, big } = settings();
+    if (Object.values(photos).some(l => l.includes(path))) return; // another version still uses it
+    const large = big[path];
+    delete big[path];
+    const used = p => Object.values(photos).some(l => l.includes(p)) || Object.values(big).includes(p);
+    for (const p of [path, large]) if (p && !used(p)) post('/api/images/delete', { path: decodeURIComponent(p) }).catch(() => { /* the leftover file is harmless */ });
 }
 
 const isFont = u => /\.(woff2?|ttf|otf|eot)([?#]|$)/i.test(u) || /^data:(font|application)/i.test(u) || /fonts\.g/i.test(u);

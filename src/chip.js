@@ -39,7 +39,7 @@ function plate(w, H, page) {
 export default ({ h, L }) => ({
     css: () => css,
     font: ['Theme Chip', './font/chip.woff2', '500 800'],
-    words: { name: '테마 패키지', unit: '컬렉션', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요.\n여러 장 넣고, 눌러서 맨 앞 사진을 바꿔요.' },
+    words: { name: '테마 패키지', unit: '컬렉션', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요.\n누르면 크게 보고, 다시 자르거나 칩에 쓸 사진을 골라요.' },
     dye: d => `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()});--i:rgb(${d.ink.join()});`,
     item({ t, tag }) {
         const art = h('span.art', {}, h('i.say', {}, h('i'), h('i')), h('b', {}, h('span', {}, t.name)), h('u')), chip = h('span.chip', {}, art);
@@ -80,6 +80,6 @@ export default ({ h, L }) => ({
         } else for (const g of groups) { title(g); chips(plain(g)); }
         // One rule for all chips. As a CSS variable the picture's long address would be handed down to every single element.
         const rule = page => `.chip::after{background-image:${plate(w, tall, page)}}`;
-        return { rows, style: `--cell:${cell}px;--j:${tall}px;--in:${Math.floor((width - cell * cols) / 2)}px;--per:${per}`, css: `${rule('#e2e9e6')}:host(.night) ${rule('#171d1f')}` }; // the page colours are --floor in chip.css
+        return { rows, art: [w - 14, tall - 38], style: `--cell:${cell}px;--j:${tall}px;--in:${Math.floor((width - cell * cols) / 2)}px;--per:${per}`, css: `${rule('#e2e9e6')}:host(.night) ${rule('#171d1f')}` }; // the page colours are --floor in chip.css
     },
 });

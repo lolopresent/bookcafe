@@ -245,6 +245,7 @@ async function draw(keepScroll = false) {
     lay(() => keepScroll ? at : 0);
 }
 let shownFresh;
+let artSize = [72, 78]; // the part of a chip where the photo shows, as it is on this screen
 
 /** Puts the groups on screen. `where` gives the scroll position once every row has its place. */
 function lay(where) {
@@ -260,8 +261,9 @@ function lay(where) {
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '다크' : '라이트'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
-    const { rows, style, css } = K.layout({ widths, groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
+    const { rows, style, css, art } = K.layout({ widths, groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
     shelfCase.style.cssText = style;
+    if (art) artSize = art;
     if (css) shelfCase.append(h('style', { textContent: css }));
     const parts = document.createDocumentFragment();
     let y = shelfCase.offsetTop;
@@ -559,15 +561,27 @@ async function detail(name) {
         const card = h('div.card.wide');
         const photos = h('div.photos');
         const drawPhotos = () => photos.replaceChildren(...(s.photos[name] || []).map((src, i) => h('div.photo', {}, h('img', { src, alt: '', loading: 'lazy' }), i === 0 && h('em', {}, W.cover),
-            i > 0 && h('button', { style: 'inset:0;width:auto;height:auto', title: `${W.cover}에 쓰기`, 'aria-label': `${W.cover}에 쓰기`, onclick: () => { const l = s.photos[name]; l.unshift(l.splice(i, 1)[0]); S.save(); drawPhotos(); recover(); } }),
-            ico('x', '사진 빼기', () => { s.photos[name] = s.photos[name].filter(p => p !== src); if (!s.photos[name].length) delete s.photos[name]; S.save(); S.dropPhoto(src); drawPhotos(); recover(); }, 'd'))),
+            h('button.look', { title: '크게 보기', 'aria-label': `${i + 1}번째 사진 크게 보기`, onclick: () => viewer(name, i, changed) }),
+            ico('x', '사진 빼기', () => { removePhoto(name, src); changed(); }, 'd'))),
             h('button.photo', { icon: 'plus', title: '사진 넣기', 'aria-label': '사진 넣기', onclick: () => chooseFiles('image/*', true, async fs => {
+                const parts = []; let rest = false;
+                for (const [i, f] of fs.entries()) {
+                    const part = rest ? null : await cutter(f, name, i, fs.length);
+                    if (part === undefined) break; // stopped: the ones already cut still go in
+                    if (part?.rest) rest = true;
+                    parts.push(part);
+                }
+                if (!parts.length) return;
                 const p = progress('사진 넣는 중'); let bad = 0;
-                for (const [i, f] of fs.entries()) { p.set(i, fs.length); try { (s.photos[name] ||= []).push(await S.upload(f, true)); } catch (e) { console.warn('[bookcafe]', e); bad++; } }
+                for (const [i, part] of parts.entries()) {
+                    p.set(i, parts.length);
+                    try { const src = await S.uploadCover(fs[i], part?.w ? part : await middle(fs[i])); (s.photos[name] ||= []).push(src); } catch (e) { console.warn('[bookcafe]', e); bad++; }
+                }
                 p.end(); S.save(); drawPhotos(); recover();
                 if (bad) say(`사진 ${bad}장은 넣지 못했어요.`, 'warning');
             }) }));
         const recover = () => eachBook(name, tint);
+        const changed = () => { drawPhotos(); recover(); };
         if (W.photo) drawPhotos();
 
         const save1 = h('button.plain', { disabled: true, onclick: () => store(false) }, '이 테마에 저장');
@@ -649,11 +663,106 @@ async function detail(name) {
     next?.();
 }
 
+// ---------- chip photos ----------
+function removePhoto(name, src) {
+    const { photos } = S.settings();
+    photos[name] = photos[name].filter(p => p !== src);
+    if (!photos[name].length) delete photos[name];
+    S.dropPhoto(src); S.save();
+}
+/** The middle of a picture, in the shape of a chip. */
+async function middle(file) {
+    const { width, height } = await createImageBitmap(file), k = Math.min(width / artSize[0], height / artSize[1]), w = artSize[0] * k, hi = artSize[1] * k;
+    return { x: (width - w) / 2, y: (height - hi) / 2, w, h: hi };
+}
+/** Choose the part that shows on the chip: the frame stays, the picture moves under it.
+ *  Gives { x, y, w, h } (with `rest` when the others should be cut by themselves), null (cannot be shown) or undefined (stopped). */
+async function cutter(file, name, nth, total, again) {
+    const url = URL.createObjectURL(file), img = h('img', { src: url, alt: '', draggable: false });
+    try { await img.decode(); } catch { URL.revokeObjectURL(url); return null; }
+    const [aw, ah] = artSize, k = 236 / ah, fw = aw * k, fh = 236, iw = img.naturalWidth, ih = img.naturalHeight, least = Math.max(fw / iw, fh / ih), MAX = 5;
+    let x = iw / 2, y = ih / 2, zoom = 1; // x, y: the point of the picture in the middle of the frame
+    const part = await sheet(end => {
+        const t = themes.find(o => o.name === name) || { name }, slide = h('input', { type: 'range', min: 1, max: MAX, step: .01, value: 1, 'aria-label': '사진 크기' });
+        const cover = h('div.art.photo', { style: `${dye(t)}width:${aw}px;height:${ah}px;transform:scale(${k})` }, h('b', {}, h('span', {}, name)), h('u'));
+        const stage = h('div.cut', { tabIndex: 0, 'aria-label': '사진 위치. 화살표 키로 옮겨요.' }, img, h('div.hole', { style: `width:${fw}px;height:${fh}px` }, cover));
+        const put = () => {
+            const s = least * zoom, mx = fw / 2 / s, my = fh / 2 / s;
+            x = Math.min(Math.max(x, mx), Math.max(mx, iw - mx)); y = Math.min(Math.max(y, my), Math.max(my, ih - my));
+            img.style.transform = `translate(${-x * s}px,${-y * s}px) scale(${s})`;
+            slide.value = zoom;
+        };
+        /** Zooms around a point, given from the middle of the frame. */
+        const scale = (to, px = 0, py = 0) => { const a = least * zoom; zoom = Math.min(MAX, Math.max(1, to)); const b = least * zoom; x += px / a - px / b; y += py / a - py / b; put(); };
+        const from = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+        const fingers = new Map();
+        stage.onpointerdown = e => { if (e.button) return; stage.setPointerCapture(e.pointerId); fingers.set(e.pointerId, from(e)); };
+        stage.onpointermove = e => {
+            const was = fingers.get(e.pointerId); if (!was) return;
+            const now = from(e), s = least * zoom, other = [...fingers].find(([id]) => id !== e.pointerId)?.[1], n = fingers.size > 1 ? 2 : 1;
+            x -= (now[0] - was[0]) / s / n; y -= (now[1] - was[1]) / s / n;
+            fingers.set(e.pointerId, now);
+            const gap = p => Math.hypot(p[0] - other[0], p[1] - other[1]);
+            other ? scale(zoom * gap(now) / (gap(was) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2) : put();
+        };
+        stage.onpointerup = stage.onpointercancel = e => fingers.delete(e.pointerId);
+        stage.addEventListener('wheel', e => { e.preventDefault(); scale(zoom * Math.exp(-e.deltaY / 500), ...from(e)); }, { passive: false });
+        stage.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); x += d[0] * 8 / least / zoom; y += d[1] * 8 / least / zoom; put(); } };
+        slide.oninput = () => scale(+slide.value);
+        put();
+        const done = rest => { const s = least * zoom; end({ x: x - fw / 2 / s, y: y - fh / 2 / s, w: fw / s, h: fh / s, rest }); };
+        return h('div.card', {}, h('div.top', {}, h('h3', {}, '칩에 보일 부분', total > 1 && h('small', {}, ` ${nth + 1} / ${total}`)), ico('x', '그만두기', () => end())),
+            h('p', {}, '사진을 움직이고 확대해서 맞춰요.'), stage,
+            h('label.zoom', {}, h('span', { icon: 'img' }), slide, h('span', { icon: 'img' })),
+            h('div.acts', {}, total - nth > 1 && h('button.plain', { onclick: () => done(true) }, '나머지는 가운데로'), h('button.main', { onclick: () => done(false) }, again ? '이렇게 자르기' : '이렇게 넣기')));
+    });
+    URL.revokeObjectURL(url);
+    return part;
+}
+/** One photo as large as the screen allows. `changed` redraws whatever is behind it. */
+function viewer(name, at, changed) {
+    const all = () => S.settings().photos[name] || [];
+    sheet(end => {
+        const count = h('b'), stage = h('div.stage'), acts = h('div.acts');
+        const show = () => {
+            const n = all().length, src = all()[at], small = h('img', { src, alt: `${name} 칩 사진 ${at + 1}`, draggable: false });
+            const large = S.bigPhoto(src);
+            count.textContent = n > 1 ? `${at + 1} / ${n}` : name;
+            stage.replaceChildren(small);
+            if (large !== src) { const pic = h('img', { alt: small.alt, draggable: false, onload: () => small.isConnected && small.replaceWith(pic) }); pic.src = large; } // the small one stays until the large one is here
+            for (const b of [prev, next]) b.hidden = n < 2;
+            acts.replaceChildren(h('button.plain.warn', { onclick: () => { removePhoto(name, src); changed(); if (!all().length) return end(); at = Math.min(at, all().length - 1); show(); } }, '사진 빼기'),
+                h('button.plain', { onclick: async () => {
+                    let p;
+                    try {
+                        const file = await S.photoFile(src), part = await cutter(file, name, 0, 1, true);
+                        if (!part) return;
+                        p = progress('사진 자르는 중');
+                        await S.recut(name, src, file, part); S.save(); changed(); show();
+                        say('칩에 보이는 부분을 바꿨어요.');
+                    } catch (e) { console.error('[bookcafe]', e); say('사진을 자르지 못했어요.', 'error'); } finally { p?.end(); }
+                } }, '자르기'),
+                h('button.main', { disabled: at === 0, onclick: () => { const l = all(); l.unshift(l.splice(at, 1)[0]); at = 0; S.save(); changed(); show(); } }, at ? `${W.cover}에 쓰기` : `${W.cover}에 쓰는 중`));
+        };
+        const step = d => { const n = all().length; if (n > 1) { at = (at + d + n) % n; show(); } };
+        const prev = ico('left', '이전 사진', () => step(-1)), next = ico('right', '다음 사진', () => step(1)), shut = ico('x', '닫기', () => end());
+        let from = null, swiped = false;
+        stage.onpointerdown = e => { from = e.isPrimary ? e.clientX : null; swiped = false; };
+        stage.onpointerup = e => { const d = from === null ? 0 : e.clientX - from; from = null; if (Math.abs(d) > 45) { swiped = true; step(d < 0 ? 1 : -1); } };
+        stage.onpointercancel = () => { from = null; };
+        stage.onclick = e => { if (!swiped && e.target === stage) end(); };
+        show();
+        setTimeout(() => shut.focus({ preventScroll: true }));
+        return h('div.viewer', { role: 'dialog', 'aria-label': '칩 사진 크게 보기', onkeydown: e => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); } },
+            h('div.line', {}, prev, count, next, shut), stage, acts);
+    }, '.full');
+}
+
 // ---------- small windows ----------
-function sheet(build) {
+function sheet(build, cls = '') {
     return new Promise(done => {
         const back = root.activeElement;
-        const box = h('div.sheet');
+        const box = h(`div.sheet${cls}`);
         const end = v => { if (!box.isConnected) return; box.remove(); back?.isConnected && back.focus?.({ preventScroll: true }); done(v); };
         box.end = end;
         box.append(build(end));

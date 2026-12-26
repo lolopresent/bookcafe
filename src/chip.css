@@ -123,3 +123,21 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .gap { height: 12px; contain: strict; } .gap.end { height: 20px; background: linear-gradient(var(--line), var(--line)) 50% 9px / calc(100% - 30px) 1.5px no-repeat; }
 @media (hover: hover) { .pack:hover .box { box-shadow: inset 0 0 0 2px var(--sub); } }
 .hero[hidden] + .case { margin-top: 12px; }
+/* A chip photo, large. */
+.photos div .look { inset: 0; width: auto; height: auto; cursor: zoom-in; }
+.sheet.full:not(.busy) { padding: 0; place-items: stretch; background: rgba(8,12,12,.86); }
+.viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+.viewer .line { display: flex; align-items: center; gap: 4px; padding: 8px; background: var(--bg); }
+.viewer .line b { min-width: 52px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .viewer .line b:nth-child(2) { font-size: 15px; }
+.viewer .line [hidden] + b { padding-left: 10px; } .viewer .line .icon:last-child { margin-left: auto; }
+.stage { position: relative; flex: 1; min-height: 0; touch-action: pan-y; }
+.stage img { position: absolute; inset: 14px; margin: auto; width: calc(100% - 28px); height: calc(100% - 28px); object-fit: contain; pointer-events: none; user-select: none; }
+.viewer .acts { justify-content: center; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); background: var(--bg); } .viewer .acts button { flex: 1; max-width: 220px; }
+/* Cutting a photo: exactly what the chip will show, name and all. */
+.cut { position: relative; height: 288px; overflow: hidden; border-radius: 10px; background: #0b0f10; touch-action: none; cursor: grab; user-select: none; } .cut:active { cursor: grabbing; }
+.cut:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.cut img { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.hole { position: absolute; inset: 0; margin: auto; pointer-events: none; box-shadow: 0 0 0 2px var(--go), 0 0 0 600px rgba(8,12,12,.66); }
+.hole .art { background: none; transform-origin: 0 0; }
+.zoom { display: flex; align-items: center; gap: 12px; color: var(--sub); } .zoom input { flex: 1; min-width: 0; height: 40px; accent-color: var(--go); cursor: pointer; } .zoom span:first-child svg { width: 15px; } 
+.card .top small { font-size: 13px; font-weight: 500; color: var(--sub); }

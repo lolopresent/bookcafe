@@ -1,6 +1,6 @@
 // 🛍️ 테마 쇼케이스 (bookcafe)
 // Only the buttons are added at start-up. The screen (cafe.js and one look, built from src/) is fetched once everything else is quiet.
-const VERSION = '2.7.1';
+const VERSION = '2.8.0';
 let panel = null;
 let opening = false;
 const shared = { dirty: null };
@@ -23,7 +23,8 @@ function button(id, host, where, html) {
     host.insertAdjacentHTML(where, html);
     const el = document.getElementById(id);
     const go = el.querySelector('.bookcafe-open') || el;
-    go.addEventListener('click', e => { e.stopPropagation(); open(); });
+    // SillyTavern closes the wand menu when a click reaches the page, so a click in that menu must be let through.
+    go.addEventListener('click', e => { if (!el.closest('#extensionsMenu')) e.stopPropagation(); open(); });
     go.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
 }
 
