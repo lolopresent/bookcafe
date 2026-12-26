@@ -54,12 +54,12 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .chip { position: relative; display: block; height: 100%; padding: 17px 7px 21px; background: var(--m); }
 .chip::after { content: ""; position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
 .art { position: relative; display: block; height: 100%; overflow: hidden; background: var(--c) 50% / cover no-repeat; }
-.art b { position: absolute; left: 0; right: 0; top: 0; padding: 4px 5px 2px; font-size: 12px; font-weight: 700; line-height: 1.28; letter-spacing: -.02em; color: var(--i); }
+.art b { position: absolute; left: 0; right: 0; top: 0; padding: 4px 5px 2px; font-size: 12px; font-weight: 700; line-height: 1.28; letter-spacing: -.02em; color: var(--i); text-align: center; }
 .art b span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .art u { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: var(--a); text-decoration: none; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
-/* With a photo, the chip's colour lies over it: thickest behind the name, gone further down. */
-.photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--c) var(--v0), transparent var(--v1)); opacity: var(--vo); }
-.photo b span { width: fit-content; border-radius: 4px; background: rgba(var(--cr), var(--vp)); box-shadow: 0 0 5px 4px rgba(var(--cr), var(--vp)); }
+/* With a photo, a pale or dark shade of the shell ends where the name ends. The outline of the letters keeps them readable on any photo. */
+.photo b::before { content: ""; position: absolute; inset: 0 0 -7px; background: linear-gradient(var(--o) 45%, transparent); opacity: var(--vo); }
+.photo b span { position: relative; padding: 2px; margin: -2px; text-shadow: 1.6px 0 0 var(--o), -1.6px 0 0 var(--o), 0 1.6px 0 var(--o), 0 -1.6px 0 var(--o), 1.2px 1.2px 0 var(--o), -1.2px 1.2px 0 var(--o), 1.2px -1.2px 0 var(--o), -1.2px -1.2px 0 var(--o), 0 0 4px var(--o), 0 0 4px var(--o); }
 /* Without a photo, a small screen shows a chat in the real colours of the theme. Always the same size, clear of two lines of name. */
 .say { display: none; } .chat .say { display: block; position: absolute; left: 0; right: 0; bottom: 9px; height: 31px; background: var(--p); }
 .chat b { background: var(--c); } /* a third line covers the top of the screen */
