@@ -6,12 +6,16 @@ const ROW = 216; // --rh in book.css
 /** Latin letters and digits stand upright, one below the other; a two-digit number sits side by side. Everything else follows the vertical line by itself. */
 const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h(/^\d\d$/.test(x) ? 'span.two' : /^\d+$/.test(x) ? 'span.num' : 'span', {}, x) : x);
 export default ({ h, L, here }) => ({
-    css: () => css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`),
+    css: () => {
+        if (!document.getElementById('bookcafe_gowun')) {
+            document.head.append(h('style', { id: 'bookcafe_gowun', textContent: '@font-face{font-family:"Cafe Gowun";src:url("https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/gowundodum/GowunDodum-Regular.ttf");font-display:swap}' }));
+        }
+        return css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`);
+    },
     tone: 'cloth',
-    // Buttons and headings. The same file as the first choice below, so nothing is fetched twice.
-    font: ['Bookk Gothic', GOTHIC, '400 700'],
-    // Names on spines. The licence of these fonts asks for untouched files, so they come straight from Noonnu's address, and only the chosen one.
+    font: ['Cafe Galmuri', 'https://cdn.jsdelivr.net/npm/galmuri@2.38.1/dist/Galmuri11.woff2', '400'],
     names: {
+        maru: ['마루 부리', 'MaruBuri', 'https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2'],
         gothic: ['부크크 고딕', 'Bookk Gothic', GOTHIC],
         myungjo: ['부크크 명조', 'Bookk Myungjo', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkMyungjo-Bd.woff2'],
     },
@@ -24,7 +28,7 @@ export default ({ h, L, here }) => ({
     },
     head(g) {
         const one = g.title.length === 1;
-        return h(`button.card-tab.${one ? 'one' : 'long'}`, {}, h('b', {}, ...(one ? [g.title] : upright(h, g.title))), h('small', {}, String(g.items.length)));
+        return h(`button.card-tab.${one ? 'one' : 'long'}`, {}, h('b', {}, ...(one ? [g.title] : upright(h, g.title))), h('small', {}, g.items.length + '권'));
     },
     hero: (name, more) => [h('div.talk', {}, h('div', {}, h('p', {}, '지금 쓰는 테마'), h('h2', {}, name)), more)],
     /** Books are packed onto boards by width. */
@@ -34,7 +38,7 @@ export default ({ h, L, here }) => ({
         const put = (thing, w) => { if (!row || left < w) { row = { cls: 'board', high: ROW, things: [] }; left = wide; rows.push(row); } row.things.push(thing); left -= w; row.left = left; };
         for (const g of groups) {
             // A divider never stands alone at the end of a board.
-            if (g.shelf || view === 'mine' || row && left < A.CARD + 52 && g.items.length) row = null;
+            if (g.shelf || view === 'mine' || row && left < A.CARD + 70 && g.items.length) row = null;
             put({ g }, A.CARD);
             for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
         }
