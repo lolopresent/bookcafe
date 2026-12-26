@@ -39,18 +39,21 @@ function plate(w, H, page) {
 export default ({ h, L }) => ({
     css: () => css,
     font: ['Theme Chip', './font/chip.woff2', '500 800'],
-    words: { name: '테마 패키지', unit: '컬렉션', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요.\n누르면 크게 보고, 다시 자르거나 칩에 쓸 사진을 골라요.' },
+    words: { name: '테마 패키지', unit: '컬렉션', color: '칩 색', photo: '칩 사진', cover: '칩', back: '목록으로', adding: '올리는 중', colorHelp: '목록에서 보이는 칩의 색이에요.', photoHelp: '칩에 보이는 사진이에요.\n누르면 크게 보고, 다시 맞추거나 칩에 쓸 사진을 골라요.' },
     dye: d => `--c:rgb(${d.cloth.join()});--a:rgb(${d.label.join()});--m:rgb(${d.mid.join()});--i:rgb(${d.ink.join()});`,
     item({ t, tag }) {
         const art = h('span.art', {}, h('i.say', {}, h('i'), h('i')), h('b', {}, h('span', {}, t.name)), h('u')), chip = h('span.chip', {}, art);
         const mark = tag && h('em', {}, tag);
         return { el: h('button.rec', {}, chip, mark || null), art, chip, mark };
     },
+    /** How much of a photo shows, 0 to 100. The colour of the chip is thickest at the top and thins out downwards. */
+    shows: 50,
+    veil: v => ({ '--v0': `${Math.max(0, 45 - v * .9)}%`, '--v1': `${100 - v * .5}%`, '--vo': v <= 50 ? 1 : +(1 - (v - 50) / 50).toFixed(2) }),
     /** Below the name: the photo, or else a tiny chat in the real colours of the theme. */
-    tint(b, dye, photo, look) {
+    tint(b, dye, photo, look, shows = this.shows) {
         const s = photo ? null : L.scene(look);
         b.art.classList.toggle('photo', !!photo); b.art.classList.toggle('chat', !!s);
-        b.chip.style.cssText = dye + (s ? `--p:${s.page};--pb:${s.bot};--pu:${s.user};--pt:${s.text};--pq:${s.quote};--pm:${s.mine};` : '');
+        b.chip.style.cssText = dye + (s ? `--p:${s.page};--pb:${s.bot};--pu:${s.user};--pt:${s.text};--pq:${s.quote};--pm:${s.mine};` : photo ? Object.entries(this.veil(shows)).map(p => p.join(':')).join(';') : '');
         b.art.style.backgroundImage = photo ? `url("${photo}")` : '';
     },
     head: g => h('button.sign', {}, h('b', {}, g.title), h('small', {}, `${g.items.length}개`), h('span', { icon: 'more' })),

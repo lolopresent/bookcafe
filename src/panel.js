@@ -67,7 +67,10 @@ function dye(t) {
     if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own, K.tone)));
     return dyed.get(k);
 }
-const tint = b => K.tint(b, dye(b.t), W.photo ? S.settings().photos[b.t.name]?.[0] : undefined, b.t.look);
+function tint(b) {
+    const photo = W.photo ? S.settings().photos[b.t.name]?.[0] : undefined;
+    K.tint(b, dye(b.t), photo, b.t.look, photo && S.fitOf(photo)?.[3]);
+}
 
 // Keep a completed hold from also generating a tap on release.
 function holdToPick(el, name) {
@@ -564,18 +567,18 @@ async function detail(name) {
             h('button.look', { title: '크게 보기', 'aria-label': `${i + 1}번째 사진 크게 보기`, onclick: () => viewer(name, i, changed) }),
             ico('x', '사진 빼기', () => { removePhoto(name, src); changed(); }, 'd'))),
             h('button.photo', { icon: 'plus', title: '사진 넣기', 'aria-label': '사진 넣기', onclick: () => chooseFiles('image/*', true, async fs => {
-                const parts = []; let rest = false;
+                const parts = []; let rest = null; // the others show as much as the last one that was set by hand
                 for (const [i, f] of fs.entries()) {
-                    const part = rest ? null : await cutter(f, name, i, fs.length);
+                    const part = rest || await cutter(f, name, i, fs.length);
                     if (part === undefined) break; // stopped: the ones already cut still go in
-                    if (part?.rest) rest = true;
                     parts.push(part);
+                    if (part?.rest) rest = { fit: [.5, .5, 1, part.fit[3]] };
                 }
                 if (!parts.length) return;
                 const p = progress('사진 넣는 중'); let bad = 0;
                 for (const [i, part] of parts.entries()) {
                     p.set(i, parts.length);
-                    try { const src = await S.uploadCover(fs[i], part?.w ? part : await middle(fs[i])); (s.photos[name] ||= []).push(src); } catch (e) { console.warn('[bookcafe]', e); bad++; }
+                    try { const src = await S.uploadCover(fs[i], part?.w ? part : { ...await middle(fs[i]), ...part }); (s.photos[name] ||= []).push(src); } catch (e) { console.warn('[bookcafe]', e); bad++; }
                 }
                 p.end(); S.save(); drawPhotos(); recover();
                 if (bad) say(`사진 ${bad}장은 넣지 못했어요.`, 'warning');
@@ -676,16 +679,20 @@ async function middle(file) {
     return { x: (width - w) / 2, y: (height - hi) / 2, w, h: hi };
 }
 /** Choose the part that shows on the chip: the frame stays, the picture moves under it.
- *  Gives { x, y, w, h } (with `rest` when the others should be cut by themselves), null (cannot be shown) or undefined (stopped). */
-async function cutter(file, name, nth, total, again) {
+ *  Gives { x, y, w, h, fit } (with `rest` when the others should be cut by themselves), null (cannot be shown) or undefined (stopped). */
+async function cutter(file, name, nth, total, again) { // again: the fit it had
     const url = URL.createObjectURL(file), img = h('img', { src: url, alt: '', draggable: false });
     try { await img.decode(); } catch { URL.revokeObjectURL(url); return null; }
     const [aw, ah] = artSize, k = 236 / ah, fw = aw * k, fh = 236, iw = img.naturalWidth, ih = img.naturalHeight, least = Math.max(fw / iw, fh / ih), MAX = 5;
-    let x = iw / 2, y = ih / 2, zoom = 1; // x, y: the point of the picture in the middle of the frame
+    const start = again || [.5, .5, 1, K.shows];
+    let x = iw * start[0], y = ih * start[1], zoom = start[2], shows = start[3]; // x, y: the point of the picture in the middle of the frame
     const part = await sheet(end => {
-        const t = themes.find(o => o.name === name) || { name }, slide = h('input', { type: 'range', min: 1, max: MAX, step: .01, value: 1, 'aria-label': '사진 크기' });
+        const t = themes.find(o => o.name === name) || { name }, slide = h('input', { type: 'range', min: 1, max: MAX, step: .01, value: zoom });
+        const much = h('input', { type: 'range', min: 0, max: 100, step: 1, value: shows, oninput: () => { shows = +much.value; veil(); } });
         const cover = h('div.art.photo', { style: `${dye(t)}width:${aw}px;height:${ah}px;transform:scale(${k})` }, h('b', {}, h('span', {}, name)), h('u'));
         const stage = h('div.cut', { tabIndex: 0, 'aria-label': '사진 위치. 화살표 키로 옮겨요.' }, img, h('div.hole', { style: `width:${fw}px;height:${fh}px` }, cover));
+        const veil = () => { for (const [k, v] of Object.entries(K.veil(shows))) cover.style.setProperty(k, v); };
+        veil();
         const put = () => {
             const s = least * zoom, mx = fw / 2 / s, my = fh / 2 / s;
             x = Math.min(Math.max(x, mx), Math.max(mx, iw - mx)); y = Math.min(Math.max(y, my), Math.max(my, ih - my));
@@ -710,11 +717,11 @@ async function cutter(file, name, nth, total, again) {
         stage.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); x += d[0] * 8 / least / zoom; y += d[1] * 8 / least / zoom; put(); } };
         slide.oninput = () => scale(+slide.value);
         put();
-        const done = rest => { const s = least * zoom; end({ x: x - fw / 2 / s, y: y - fh / 2 / s, w: fw / s, h: fh / s, rest }); };
+        const done = rest => { const s = least * zoom; end({ x: x - fw / 2 / s, y: y - fh / 2 / s, w: fw / s, h: fh / s, rest, fit: [x / iw, y / ih, zoom, shows].map(v => +v.toFixed(4)) }); };
         return h('div.card', {}, h('div.top', {}, h('h3', {}, '칩에 보일 부분', total > 1 && h('small', {}, ` ${nth + 1} / ${total}`)), ico('x', '그만두기', () => end())),
-            h('p', {}, '사진을 움직이고 확대해서 맞춰요.'), stage,
-            h('label.zoom', {}, h('span', { icon: 'img' }), slide, h('span', { icon: 'img' })),
-            h('div.acts', {}, total - nth > 1 && h('button.plain', { onclick: () => done(true) }, '나머지는 가운데로'), h('button.main', { onclick: () => done(false) }, again ? '이렇게 자르기' : '이렇게 넣기')));
+            h('p', {}, '사진을 움직여서 자리를 맞춰요.'), stage,
+            h('div.dials', {}, h('label', {}, '크기', slide), h('label', {}, '보이는 정도', much)),
+            h('div.acts', {}, total - nth > 1 && h('button.plain', { onclick: () => done(true) }, '나머지는 가운데로'), h('button.main', { onclick: () => done(false) }, again ? '이렇게 바꾸기' : '이렇게 넣기')));
     });
     URL.revokeObjectURL(url);
     return part;
@@ -735,13 +742,13 @@ function viewer(name, at, changed) {
                 h('button.plain', { onclick: async () => {
                     let p;
                     try {
-                        const file = await S.photoFile(src), part = await cutter(file, name, 0, 1, true);
+                        const file = await S.photoFile(src), part = await cutter(file, name, 0, 1, S.fitOf(src) || [.5, .5, 1, K.shows]);
                         if (!part) return;
-                        p = progress('사진 자르는 중');
+                        p = progress('사진 맞추는 중');
                         await S.recut(name, src, file, part); S.save(); changed(); show();
-                        say('칩에 보이는 부분을 바꿨어요.');
-                    } catch (e) { console.error('[bookcafe]', e); say('사진을 자르지 못했어요.', 'error'); } finally { p?.end(); }
-                } }, '자르기'),
+                        say('칩에 보이는 모습을 바꿨어요.');
+                    } catch (e) { console.error('[bookcafe]', e); say('사진을 맞추지 못했어요.', 'error'); } finally { p?.end(); }
+                } }, '맞추기'),
                 h('button.main', { disabled: at === 0, onclick: () => { const l = all(); l.unshift(l.splice(at, 1)[0]); at = 0; S.save(); changed(); show(); } }, at ? `${W.cover}에 쓰기` : `${W.cover}에 쓰는 중`));
         };
         const step = d => { const n = all().length; if (n > 1) { at = (at + d + n) % n; show(); } };

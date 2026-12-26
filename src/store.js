@@ -9,7 +9,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export function settings() {
     const all = ctx().extensionSettings;
     const s = all.bookcafe ||= {};
-    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.photos ||= {}; s.big ||= {}; s.colors ||= {};
+    s.fav ||= []; s.recent ||= []; s.shelves ||= []; s.photos ||= {}; s.big ||= {}; s.fit ||= {}; s.colors ||= {};
     return s;
 }
 export const save = () => ctx().saveSettingsDebounced();
@@ -399,24 +399,27 @@ export async function upload(file, cover) {
 /** A chip photo: the small one is the part that shows on the chip, the large one is the whole picture for looking at closely and cutting again. */
 export async function uploadCover(file, part) {
     const small = await upload(await shrink(file, 480, part), true);
+    if (part.fit) settings().fit[small] = part.fit;
     try { settings().big[small] = await upload(await shrink(file, 1600), false); } catch (e) { console.warn('[bookcafe]', e); /* the small one is shown instead */ }
     return small;
 }
+/** How a photo sits on its chip: [middle x, middle y (both 0 to 1), zoom, how much of it shows (0 to 100)]. */
+export const fitOf = path => settings().fit[path];
 export const bigPhoto = path => settings().big[path] || path;
 export const photoFile = async path => { const r = await fetch(bigPhoto(path)); if (!r.ok) throw new Error(`photo ${r.status}`); return r.blob(); };
 /** Shows another part of a photo that is already there. The whole picture stays as it was. */
 export async function recut(name, path, file, part) {
     const s = settings(), small = await upload(await shrink(file, 480, part), true), list = s.photos[name];
-    s.big[small] = bigPhoto(path);
+    s.big[small] = bigPhoto(path); s.fit[small] = part.fit;
     list[list.indexOf(path)] = small;
     dropPhoto(path);
 }
 
 export function dropPhoto(path) {
-    const { photos, big } = settings();
+    const { photos, big, fit } = settings();
     if (Object.values(photos).some(l => l.includes(path))) return; // another version still uses it
     const large = big[path];
-    delete big[path];
+    delete big[path]; delete fit[path];
     const used = p => Object.values(photos).some(l => l.includes(p)) || Object.values(big).includes(p);
     for (const p of [path, large]) if (p && !used(p)) post('/api/images/delete', { path: decodeURIComponent(p) }).catch(() => { /* the leftover file is harmless */ });
 }
