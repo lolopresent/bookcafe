@@ -219,6 +219,21 @@ export async function plan(themes) {
 
 export const hasImport = t => typeof t.custom_css === 'string' && t.custom_css.includes('@import');
 
+/** SillyTavern asks about @import once per theme. The user has already answered for the whole batch, so those windows are answered before they are ever painted. */
+function answerImports() {
+    const style = document.createElement('style');
+    style.textContent = 'dialog.bookcafe-quiet, dialog.bookcafe-quiet::backdrop { opacity: 0 !important; visibility: hidden !important; animation-duration: 1ms !important; transition: none !important; }';
+    document.head.append(style);
+    const answer = d => {
+        if (!d.textContent.includes('@import')) return;
+        d.classList.add('bookcafe-quiet');
+        d.querySelector('.popup-button-ok')?.click();
+    };
+    const see = new MutationObserver(list => { for (const { addedNodes } of list) for (const n of addedNodes) if (n.nodeName === 'DIALOG') answer(n); });
+    see.observe(document.body, { childList: true });
+    return () => { see.disconnect(); setTimeout(() => style.remove(), 1000); };
+}
+
 /** Hands the themes to SillyTavern's own importer one by one, so they can be used without a reload. */
 export async function addAll(themes, onStep) {
     const input = document.getElementById('ui_preset_import_file');
@@ -226,6 +241,7 @@ export async function addAll(themes, onStep) {
     const done = [], failed = [], fresh = [];
     let errors = 0;
     const { success, error } = toastr;
+    const settle = themes.some(hasImport) ? answerImports() : null;
     // One summary is shown at the end instead of a message for every theme.
     toastr.success = function (m, title, ...r) { return title === 'Theme imported' ? undefined : success.call(this, m, title, ...r); };
     toastr.error = function (m, title, ...r) { if (/import UI theme/i.test(title || '')) errors++;
@@ -247,14 +263,13 @@ export async function addAll(themes, onStep) {
             while (there() + errors - from < batch.length && Date.now() < end) {
                 await wait(20);
                 onStep?.(n + there(), themes.length);
-                // The user has already answered this question once for the whole batch.
-                if (hasImport(batch[0])) [...document.querySelectorAll('dialog[open]')].find(d => d.textContent.includes('@import'))?.querySelector('.popup-button-ok')?.click();
             }
             pu().theme = keep;
             for (const t of batch) if (option(t.name)) { done.push(t.name); cache?.set(t.name, t); fresh.push(t); } else failed.push(t.name);
             n += batch.length;
         }
     } finally {
+        settle?.();
         toastr.success = success;
         toastr.error = error;
         pu().theme = keep;

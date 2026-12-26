@@ -518,17 +518,18 @@ async function addFiles(files) {
     const p = progress('파일 읽는 중');
     try {
         const read = await S.readFiles(files, p.set);
-        let { add, copies, renamed } = await S.plan(read.themes);
+        let { add, copies, renamed } = await S.plan(read.themes), left = 0;
         const outside = add.filter(S.hasImport);
         if (outside.length) {
             p.hide(true);
-            const a = await ask('바깥 주소를 쓰는 테마가 있어요', `${outside.length}개 테마가 글꼴 같은 파일을 인터넷에서 불러와요(@import). 믿을 만한 곳에서 받은 테마면 같이 올려도 돼요.`, [['그 테마는 빼기', 1], ['같이 올리기', 2, true]]);
+            const a = await ask('바깥 주소를 쓰는 테마가 있어요', `${outside.length}개 테마가 글꼴 같은 파일을 인터넷에서 불러와요(@import). 믿을 만한 곳에서 받은 테마면 올려도 돼요.\n이 파일들은 지금 한 번만 물어봐요.`, [['그 테마는 빼기', 1], ['다시 묻지 않고 올리기', 2, true]]);
             p.hide(false);
-            if (a !== 2) add = add.filter(t => !S.hasImport(t));
+            if (a !== 2) { left = outside.length; add = add.filter(t => !S.hasImport(t)); }
         }
         p.title(W.adding);
         const { done, failed } = add.length ? await S.addAll(add, p.set) : { done: [], failed: [] };
         const notes = [];
+        if (left) notes.push(`바깥 주소를 쓰는 테마 ${left}개는 뺐어요. 다시 올려서 ‘다시 묻지 않고 올리기’를 누르면 넣을 수 있어요.`);
         if (copies) notes.push(`똑같은 테마 ${copies}개는 이미 있어서 건너뛰었어요.`);
         if (renamed) notes.push(`이름이 겹친 ${renamed}개는 뒤에 번호를 붙였어요.`);
         if (failed.length) notes.push(`${failed.length}개는 서버에 저장되지 않았어요: ${failed.slice(0, 5).join(', ')}`);
