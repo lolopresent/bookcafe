@@ -34,7 +34,7 @@ export default ({ h, L, here }) => ({
     },
     hero: (name, more) => [h('div.talk', {}, h('div', {}, h('p', {}, '지금 쓰는 테마'), h('h2', {}, name)), more)],
     /** Books are packed onto boards by width. */
-    layout({ groups, view, width }) {
+    layout({ groups, view, width, widths }) {
         const wide = width - A.POST * 2 - 12, rows = [];
         let row = null, left = 0;
         const put = (thing, w) => { if (!row || left < w) { row = { cls: 'board', high: ROW, things: [] }; left = wide; rows.push(row); } row.things.push(thing); left -= w; row.left = left; };
@@ -42,7 +42,10 @@ export default ({ h, L, here }) => ({
             // A divider never stands alone at the end of a board.
             if (g.shelf || view === 'mine' || row && left < A.CARD + 70 && g.items.length) row = null;
             put({ g }, A.CARD);
-            for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name)); put({ t, shape }, shape.w * 2); }
+            for (const t of g.items) { const shape = A.shape(t.name, L.key(t.name));
+                shape.w = Math.max(shape.w, widths.get(t.name) || 0);
+                shape.double = shape.w === 27;
+                put({ t, shape }, shape.w * 2); }
         }
         rows.forEach((x, n) => {
             const fit = A.PROPS.filter(([, w]) => w + 10 <= x.left);

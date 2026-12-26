@@ -83,8 +83,7 @@ function holdToPick(el, name) {
             cancel();
             if (!el.isConnected || picking || room.parentNode.hidden) return;
             suppress = true;
-            if (S.settings().multiOnHold) pick(new Set([name]));
-            else detail(name);
+            detail(name);
         }, 500);
     };
     el.onpointermove = e => {
@@ -110,6 +109,7 @@ function holdToPick(el, name) {
 function book(o) {
     const { t, tag } = o, b = { ...K.item(o), t }, { el } = b;
     el.title = t.name;
+    if (K.windowRows && b.shape) labels.observe(el.querySelector('b'));
     el.setAttribute('aria-label', `${t.name} 테마로 바꾸기`);
     if (b.mark) b.mark.onclick = e => { // while choosing, the letter takes its whole group
         if (!picking) return;
@@ -254,13 +254,13 @@ function lay(where) {
     listBox.replaceChildren(hero, shelfCase);
     toneState();
     drawHero();
-    if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, K.holdToPick ? holdHint() : '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
+    if (!K.holdToPick && !S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
         shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '다크' : '라이트'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
 
     // Every row has its final height from the start, and is filled only when it comes near the screen.
-    const { rows, style, css } = K.layout({ groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
+    const { rows, style, css } = K.layout({ widths, groups, view: S.view(), width: shelfCase.clientWidth, open: openTitle(), flat: !!query });
     shelfCase.style.cssText = style;
     if (css) shelfCase.append(h('style', { textContent: css }));
     const parts = document.createDocumentFragment();
@@ -273,7 +273,30 @@ function lay(where) {
 
 let filling = 0, boards = []; // [element, what goes in it], top to bottom
 const mounted = new Set();
-function watch() { mounted.clear(); cancelAnimationFrame(filling); filling = 0; boards = []; }
+// Only mounted labels are measured. A loaded font can change vertical line breaks.
+const widths = new Map();
+let repack = 0;
+const labels = new ResizeObserver(entries => {
+    let changed = false;
+    for (const { target, borderBoxSize } of entries) {
+        const spine = target.parentElement;
+        if (!target.isConnected || !spine || !borderBoxSize[0]?.blockSize) continue;
+        const natural = borderBoxSize[0].blockSize;
+        const available = parseFloat(spine.style.width) - 8;
+        const required = natural <= 46 ? 27 : 33;
+        if (natural > available && required > (widths.get(spine.title) || 0) && required * 2 > available + 8) {
+            widths.set(spine.title, required);
+            changed = true;
+        }
+        target.style.scale = natural > available ? String(available / natural) : '';
+    }
+    if (changed && !repack) repack = requestAnimationFrame(() => {
+        repack = 0;
+        const at = listBox.scrollTop;
+        lay(() => at);
+    });
+});
+function watch() { labels.disconnect(); cancelAnimationFrame(repack); repack = 0; mounted.clear(); cancelAnimationFrame(filling); filling = 0; boards = []; }
 function fill([el, x]) {
     x.full = true;
     if (K.windowRows) mounted.add(x);
@@ -294,6 +317,7 @@ function trimRows(top, end, margin) {
             if (keep.length) books.set(t.name, keep);
             else books.delete(t.name);
         }
+        for (const label of x.el.querySelectorAll('.spine b')) labels.unobserve(label);
         x.el.replaceChildren();
         x.full = false;
         mounted.delete(x);
@@ -686,32 +710,14 @@ function lookSheet() {
     sheet(end => h('div.card', {}, h('h3', {}, '보는 모양'), h('p', {}, `테마와 ${W.unit}, 즐겨찾기, 사진은 그대로예요.`),
         h('div.kinds', {}, LOOKS.map(([v, name]) => h('button.kind', { 'aria-pressed': v === now, onclick: () => { next = v; end(); } }, sample(v), h('b', {}, name), h('small', {}, v === now ? '지금 모양' : '')))),
         K.names && nameRow(),
-        K.holdToPick && holdRow(),
         h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')))).then(() => { if (next && next !== now) wear(next); });
-}
-function holdHint() {
-    return S.settings().multiOnHold ? '꾹 누르면 여러 권 선택 · 한 권만 고르면 편집 가능' : '꾹 누르면 편집 · 여러 권은 상단 고르기';
-}
-function holdRow() {
-    const row = h('div.kinds');
-    const update = () => {
-        [...row.children].forEach((button, i) => button.setAttribute('aria-pressed', Boolean(i) === !!S.settings().multiOnHold));
-        const hint = room.querySelector('.hint');
-        if (hint) hint.textContent = holdHint();
-    };
-    ['테마 수정', '여러 권 선택'].forEach((text, i) => row.append(h('button.kind', { onclick: () => {
-        S.settings().multiOnHold = Boolean(i);
-        S.save();
-        update();
-    } }, h('b', {}, text))));
-    update();
-    return h('div.block', {}, h('h4', {}, '책을 꾹 누르면'), row);
 }
 function nameRow() {
     const row = h('div.kinds.letters');
     for (const [k, [label, family, url]] of Object.entries(K.names)) {
         addFont(family, url, 700);
-        row.append(h('button.kind', { 'data-k': k, onclick: () => { S.settings().names = k; S.save(); nameFont(); show(); } }, h('b', { style: `font-family:"${family}",sans-serif` }, label)));
+        row.append(h('button.kind', { 'data-k': k, onclick: () => { S.settings().names = k; S.save(); nameFont(); show();
+            const at = listBox.scrollTop; lay(() => at); } }, h('b', { style: `font-family:"${family}",sans-serif` }, label)));
     }
     const show = () => row.childNodes.forEach(b => b.setAttribute('aria-pressed', b.dataset.k === nameKey()));
     show();
@@ -736,6 +742,7 @@ function addFont(family, url, weight) {
 /** The lettering on spines, for looks that offer a choice. */
 const nameKey = () => K.names[S.settings().names] ? S.settings().names : Object.keys(K.names)[0];
 function nameFont() {
+    widths.clear();
     if (!K.names) return;
     const [, family, url] = K.names[nameKey()];
     addFont(family, url, 700);
