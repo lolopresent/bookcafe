@@ -59,7 +59,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .art u { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: var(--a); text-decoration: none; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 /* With a photo, the chip's colour lies over it: thickest behind the name, gone further down. */
 .photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--c) var(--v0), transparent var(--v1)); opacity: var(--vo); }
-.photo b { text-shadow: 0 0 2px var(--c), 0 0 3px var(--c), 0 0 5px var(--c); }
+.photo b span { width: fit-content; border-radius: 4px; background: rgba(var(--cr), var(--vp)); box-shadow: 0 0 5px 4px rgba(var(--cr), var(--vp)); }
 /* Without a photo, a small screen shows a chat in the real colours of the theme. Always the same size, clear of two lines of name. */
 .say { display: none; } .chat .say { display: block; position: absolute; left: 0; right: 0; bottom: 9px; height: 31px; background: var(--p); }
 .chat b { background: var(--c); } /* a third line covers the top of the screen */

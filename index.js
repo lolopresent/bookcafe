@@ -1,6 +1,6 @@
 // 🛍️ 테마 쇼케이스 (bookcafe)
 // Only the buttons are added at start-up. The screen (cafe.js and one look, built from src/) is fetched once everything else is quiet.
-const VERSION = '2.8.1';
+const VERSION = '2.8.2';
 let panel = null;
 let opening = false;
 const shared = { dirty: null };
