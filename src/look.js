@@ -184,6 +184,21 @@ export function dyes(p, own, tone) {
     return { cloth, label, mid, ink, title, key: { l, c, h, ah, ac } };
 }
 
+// Group by the original chat colours, before any binding tint or manual override.
+const themeKeys = new WeakMap();
+export function themeColorKey(look) {
+    if (look && themeKeys.has(look)) return themeKeys.get(look);
+    const { bg, surfaces, accents } = palette(colors(look));
+    let [l, c, h] = lch(bg);
+    if (c < .025) {
+        const bubble = surfaces.slice(0, 2).map(x => lch(x)).find(x => x[1] > c + .025);
+        if (bubble) [l, c, h] = bubble;
+    }
+    const key = { l, c, h, ah: accents.length ? lch(accents[0])[2] : h };
+    if (look) themeKeys.set(look, key);
+    return key;
+}
+
 const FAMILY = [[20, '분홍'], [48, '빨강'], [82, '주황·갈색'], [115, '노랑'], [168, '초록'], [222, '청록'], [282, '파랑'], [325, '보라'], [361, '분홍']];
 export const RAINBOW = ['빨강', '주황·갈색', '노랑', '초록', '청록', '파랑', '보라', '분홍', '흰색', '회색', '검정'];
 export function family({ l, c, h }) {

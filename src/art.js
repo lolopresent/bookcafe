@@ -1,5 +1,3 @@
-import { lch, rgb } from './look.js';
-
 // The shape of a book and the things that stand between books.
 export const POST = 14, CARD = 46;
 export const PROPS = [['cat', 78], ['plant', 66], ['lamp', 68], ['globe', 74], ['bush', 78], ['radio', 84], ['pile', 90]];
@@ -15,18 +13,5 @@ export function shape(name, series) {
     let h = 74 + ((s >>> 5) % 4) * 4, n = lines(h * 2 - edge);
     while (h < 90 && lines(h * 2 - edge) > 1) h += 2;
     n = lines(h * 2 - edge);
-    return { kind, over: n > 3, h, w: n === 1 ? 21 : n === 2 ? 26 : 35 };
-}
-
-/** Outline, deep shade, shade, the colour itself, light, glint: one hue, only lighter or darker. */
-const tones = c => {
-    const [l, k, h] = lch(c), s = .5 + l * .6;
-    const at = (d, t) => rgb(Math.max(.09, Math.min(.985, l + d)), k * t, h);
-    return [rgb(Math.max(.1, l * .42), Math.min(.09, k), h), at(-.16 * s, 1), at(-.085 * s, 1.05), c, at(.06, .95), at(.13, .75)];
-};
-
-const css = c => `rgb(${c.join()})`;
-/** The tones as CSS variables. The dots themselves are laid out in panel.css, which is much lighter than a picture per book. */
-export function tonesCss(ink) {
-    return tones(ink.cloth).map((c, i) => `--c${i}:${css(c)};`).join('') + tones(ink.label).map((c, i) => i && i < 5 ? `--a${i}:${css(c)};` : '').join('');
+    return { kind, double: n === 2, over: n > 3, h, w: n === 1 ? 18 : n === 2 ? 27 : 33 };
 }

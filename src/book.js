@@ -2,29 +2,31 @@
 import * as A from './art.js';
 import css from './book.css';
 const GOTHIC = 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkGothic-Bd.woff2';
-const ROW = 216; // --rh in book.css
+const ROW = 236; // --rh in book.css
 /** Latin letters and digits stand upright, one below the other; a two-digit number sits side by side. Everything else follows the vertical line by itself. */
 const upright = (h, s) => s.split(/([A-Za-z0-9À-ɏ&!?.]+)/).filter(Boolean).map((x, i) => /^[A-Za-z0-9À-ɏ&!?.]/.test(x) ? h(/^\d\d$/.test(x) ? 'span.two' : /^\d+$/.test(x) ? 'span.num' : 'span', {}, x) : x);
 export default ({ h, L, here }) => ({
     css: () => {
         if (!document.getElementById('bookcafe_gowun')) {
-            document.head.append(h('style', { id: 'bookcafe_gowun', textContent: '@font-face{font-family:"Cafe Gowun";src:url("https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/gowundodum/GowunDodum-Regular.ttf");font-display:swap}' }));
+            document.head.append(h('style', { id: 'bookcafe_gowun', textContent: `@font-face{font-family:"Cafe Gowun";src:url("${here("./font/cafe-ui.woff2")}") format("woff2");font-display:swap}` }));
         }
         return css.replaceAll('url(img/', `url(${here('./').split('?')[0]}img/`);
     },
     tone: 'cloth',
+    windowRows: true,
+    colorKey: L.themeColorKey,
+    holdToPick: true,
     font: ['Cafe Galmuri', 'https://cdn.jsdelivr.net/npm/galmuri@2.38.1/dist/Galmuri11.woff2', '400'],
     names: {
         maru: ['마루 부리', 'MaruBuri', 'https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2'],
         gothic: ['부크크 고딕', 'Bookk Gothic', GOTHIC],
         myungjo: ['부크크 명조', 'Bookk Myungjo', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkMyungjo-Bd.woff2'],
     },
-    words: { name: '테마 북카페', unit: '책장', color: '책 색', photo: '표지 사진', cover: '표지', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책장에 꽂힌 책의 색이에요.', photoHelp: '책등에 보이는 사진이에요.\n여러 장 넣고, 눌러서 표지를 바꿔요.' },
-    dye: d => `${A.tonesCss(d)}color:${d.title()};`,
-    item: ({ t, shape }) => ({ el: h(`button.spine.${shape.kind}${shape.over ? '.over' : ''}`, {}, h('b', {}, ...upright(h, t.name)), h('u')), shape }),
-    tint(b, dye, photo) {
-        b.el.classList.toggle('photo-spine', !!photo);
-        b.el.style.cssText = `${dye}width:${b.shape.w * 2}px;height:${b.shape.h * 2}px;${photo ? `--photo:url("${photo}")` : ''}`;
+    words: { name: '테마 북카페', unit: '책장', color: '책 색', back: '책장 보기', adding: '책장에 꽂는 중', colorHelp: '책등에만 적용돼요. 색깔별 분류는 테마 색을 따라요.' },
+    dye: d => `--c3:rgb(${d.cloth.join()});`,
+    item: ({ t, shape }) => ({ el: h(`button.spine.${shape.kind}${shape.double ? '.double' : ''}${shape.over ? '.over' : ''}`, {}, h('b', {}, ...upright(h, t.name)), h('u')), shape }),
+    tint(b, dye) {
+        b.el.style.cssText = `${dye}width:${b.shape.w * 2}px;height:${b.shape.h * 2}px;`;
     },
     head(g) {
         const one = g.title.length === 1;

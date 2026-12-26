@@ -14,6 +14,8 @@ export const warm = () => fetchLook(chosen());
 
 
 const I = {
+    // Lucide upload, lucide-static 0.468.0 (ISC)
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" x2="12" y1="3" y2="15" />',
     x: '<path d="M18 6 6 18M6 6l12 12"/>', up: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>', find: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     heart: '<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
     more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', ok: '<path d="M20 6 9 17l-5-5"/>',
@@ -65,7 +67,45 @@ function dye(t) {
     if (!dyed.has(k)) dyed.set(k, K.dye(L.dyes(L.colors(t.look), own, K.tone)));
     return dyed.get(k);
 }
-const tint = b => K.tint(b, dye(b.t), S.settings().photos[b.t.name]?.[0], b.t.look);
+const tint = b => K.tint(b, dye(b.t), W.photo ? S.settings().photos[b.t.name]?.[0] : undefined, b.t.look);
+
+// Keep a completed hold from also generating a tap on release.
+function holdToPick(el, name) {
+    let timer, start, suppress = false;
+    const cancel = () => { clearTimeout(timer); start = null; };
+    el.onpointerdown = e => {
+        cancel();
+        if (!e.isPrimary || e.button !== 0) return;
+        suppress = false;
+        if (picking) return;
+        start = e;
+        timer = setTimeout(() => {
+            cancel();
+            if (!el.isConnected || picking || room.parentNode.hidden) return;
+            suppress = true;
+            if (S.settings().multiOnHold) pick(new Set([name]));
+            else detail(name);
+        }, 500);
+    };
+    el.onpointermove = e => {
+        if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 9) {
+            suppress = true;
+            cancel();
+        }
+    };
+    el.onpointerup = el.onpointercancel = el.onpointerleave = cancel;
+    el.addEventListener('click', e => {
+        if (suppress && e.detail !== 0) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+        suppress = false;
+    }, true);
+    el.oncontextmenu = e => {
+        e.preventDefault();
+        if (!picking && !start && e.pointerType !== 'touch' && !e.sourceCapabilities?.firesTouchEvents) detail(name);
+    };
+}
 
 function book(o) {
     const { t, tag } = o, b = { ...K.item(o), t }, { el } = b;
@@ -79,7 +119,8 @@ function book(o) {
     if (t.name === S.current()) el.classList.add('now');
     if (picking?.has(t.name)) el.classList.add('picked');
     el.onclick = () => picking ? togglePick(t.name) : choose(t.name);
-    el.oncontextmenu = e => { e.preventDefault(); if (!picking) detail(t.name); }; // a long press on phones
+    if (K.holdToPick) holdToPick(el, t.name);
+    else el.oncontextmenu = e => { e.preventDefault(); if (!picking) detail(t.name); };
     tint(b);
     books.has(t.name) ? books.get(t.name).push(b) : books.set(t.name, [b]);
     return el;
@@ -152,11 +193,17 @@ function drawHero() {
 const eachBook = (name, f) => books.get(name)?.forEach(f);
 
 // ---------- the shelves ----------
+// Theme records change in place while colours load, but their order only changes with the list.
+let sortCache;
 async function arrange() {
     const s = S.settings(), by = new Map(themes.map(t => [t.name, t]));
     const words = query.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean);
     const pass = t => words.every(w => t.name.normalize('NFC').toLowerCase().includes(w));
-    const az = L.inOrder(themes.map(t => t.name)), sorted = [...themes].sort((a, b) => az(a.name, b.name));
+    if (sortCache?.source !== themes) {
+        const az = L.inOrder(themes.map(t => t.name));
+        sortCache = { source: themes, az, sorted: [...themes].sort((a, b) => az(a.name, b.name)) };
+    }
+    const { az, sorted } = sortCache;
     const pull = list => list.map(n => by.get(n)).filter(Boolean);
     let out;
     if (S.view() === 'series') out = await L.series(sorted);
@@ -164,7 +211,7 @@ async function arrange() {
         const m = new Map(L.RAINBOW.map(k => [k, []]));
         let t0 = performance.now();
         for (const t of sorted) {
-            const { key } = L.dyes(L.colors(t.look), s.colors[t.name]);
+            const key = K.colorKey ? K.colorKey(t.look) : L.dyes(L.colors(t.look), s.colors[t.name]).key;
             m.get(L.family(key)).push([t, key]);
             if (performance.now() - t0 > 8) { await L.breathe(); t0 = performance.now(); }
         }
@@ -207,7 +254,7 @@ function lay(where) {
     listBox.replaceChildren(hero, shelfCase);
     toneState();
     drawHero();
-    if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
+    if (!S.settings().knows && !query && groups.length) shelfCase.before(h('p.hint', {}, K.holdToPick ? holdHint() : '꾹 누르거나 오른쪽 클릭하면 그림, 이름, 색을 바꿀 수 있어요.'));
     if (S.view() === 'mine' && !query && !S.settings().shelves.length) {
         shelfCase.append(h('div.note', {}, `직접 만드는 ${W.unit}이에요. 테마를 여러 개 고른 뒤 ‘${W.unit}에 넣기’를 누르면 만들어져요.`, h('button.main', { onclick: () => { S.view('name'); draw().then(() => pick(new Set())); } }, '테마 고르기')));
     } else if (!groups.length) shelfCase.append(h('div.note', {}, query ? `‘${query}’가 들어간 테마가 없어요.` : tone && themes.length ? `${tone === 'dark' ? '다크' : '라이트'} 테마가 없어요.` : '아직 테마가 없어요. ‘올리기’로 넣어 주세요.'));
@@ -225,13 +272,33 @@ function lay(where) {
 }
 
 let filling = 0, boards = []; // [element, what goes in it], top to bottom
-function watch() { cancelAnimationFrame(filling); filling = 0; boards = []; }
+const mounted = new Set();
+function watch() { mounted.clear(); cancelAnimationFrame(filling); filling = 0; boards = []; }
 function fill([el, x]) {
     x.full = true;
+    if (K.windowRows) mounted.add(x);
+    x.el = el;
     el.replaceChildren(...x.things.map(o => o.pack ? pack(o.pack) : o.g ? heading(o.g) : book(o)), ...(x.extra ? [h(`span.${x.extra}`)] : []));
 }
-const AHEAD = 2000; // px kept ready on both sides of the screen
-/** Rows in view are filled at once. Those within a few screens follow one per frame, nearest first, and then stay. */
+// Leave board placeholders in place so the scroll position never jumps.
+// Remove only this board's copies: the same title may appear on several shelves.
+function trimRows(top, end, margin) {
+    for (const x of mounted) {
+        if (x.y + x.high >= top - margin && x.y <= end + margin) continue;
+        if (x.el.contains(root.activeElement)) continue;
+        for (const { t } of x.things) {
+            if (!t) continue;
+            const copies = books.get(t.name);
+            if (!copies) continue;
+            const keep = copies.filter(b => b.el.parentNode !== x.el);
+            if (keep.length) books.set(t.name, keep);
+            else books.delete(t.name);
+        }
+        x.el.replaceChildren();
+        x.full = false;
+        mounted.delete(x);
+    }
+}
 function fillAll() {
     const at = listBox.scrollTop, end = at + listBox.clientHeight;
     for (const b of boards) if (b[1].y < end && b[1].y + b[1].high > at) fill(b);
@@ -244,9 +311,19 @@ function more() {
         const top = listBox.scrollTop, end = top + listBox.clientHeight;
         let lo = 0, hi = boards.length - 1; // the row at the middle of the screen
         while (lo < hi) { const m = (lo + hi) >> 1; if (boards[m][1].y + boards[m][1].high < (top + end) / 2) lo = m + 1; else hi = m; }
+        const ahead = K.windowRows ? 3 * boards[lo][1].high : 2000;
+        if (K.windowRows) {
+            // Fill all visible rows first, even after a scrollbar jump.
+            let first = lo;
+            while (first && boards[first - 1][1].y + boards[first - 1][1].high > top) first--;
+            for (let i = first; i < boards.length && boards[i][1].y < end; i++) {
+                if (!boards[i][1].full) fill(boards[i]);
+            }
+            trimRows(top, end, ahead * 2);
+        }
         for (let d = 0; ; d++) {
             const a = boards[lo + d], b = boards[lo - d - 1];
-            const okA = a && a[1].y < end + AHEAD, okB = b && b[1].y + b[1].high > top - AHEAD;
+            const okA = a && a[1].y < end + ahead, okB = b && b[1].y + b[1].high > top - ahead;
             if (!okA && !okB) return;
             const next = okA && !a[1].full ? a : okB && !b[1].full ? b : null;
             if (next) { fill(next); more(); return; }
@@ -333,7 +410,7 @@ function pick(set) {
     root.querySelectorAll('.picked').forEach(e => e.classList.remove('picked'));
     set?.forEach(n => eachBook(n, b => b.el.classList.add('picked')));
     pickBar.hidden = !set;
-    room.querySelector('.picker').textContent = set ? '고르기 끝' : '고르기';
+    room.querySelector('.picker').textContent = set ? (K.holdToPick ? '선택 종료' : '고르기 끝') : '고르기';
     countPick();
 }
 function togglePick(name) {
@@ -346,6 +423,7 @@ function countPick() {
     if (!picking) return;
     pickBar.querySelector('strong').textContent = picking.size ? `${picking.size}개 골랐어요` : '테마를 눌러 고르세요';
     pickBar.querySelectorAll('button').forEach(b => { b.disabled = !picking.size; });
+    if (K.holdToPick) pickBar.querySelector('.edit-one').hidden = picking.size !== 1;
 }
 
 function shelfSheet(list) {
@@ -466,7 +544,7 @@ async function detail(name) {
                 if (bad) say(`사진 ${bad}장은 넣지 못했어요.`, 'warning');
             }) }));
         const recover = () => eachBook(name, tint);
-        drawPhotos();
+        if (W.photo) drawPhotos();
 
         const save1 = h('button.plain', { disabled: true, onclick: () => store(false) }, '이 테마에 저장');
         const save2 = h('button.main', { disabled: true, onclick: () => store(true) }, '새 이름으로 저장');
@@ -541,7 +619,7 @@ async function detail(name) {
             h('div.block', {}, h('h4', {}, '테마 속 그림'),
                 h('p', {}, list[0].add ? '그림 자리가 없는 테마예요.\n대신 채팅 뒤에 배경 그림을 넣을 수 있어요.' : '이 테마 화면에 나오는 그림이에요.\n바꾼 그림은 테마에 같이 저장돼요.'), ...rows, h('div.acts', {}, save1, save2)),
             h('div.block', {}, h('h4', {}, W.color), h('p', {}, `${W.colorHelp}\n‘+’로 직접 고를 수도 있어요.`), colorRow),
-            h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos));
+            W.photo && h('div.block', {}, h('h4', {}, W.photo), h('p', {}, W.photoHelp), photos));
         return card;
     });
     next?.();
@@ -584,6 +662,7 @@ function progress(text) {
 function close() {
     dyed.clear();
     if (root.querySelector('.busy')) return;
+    sortCache = null;
     job++; // stop drawing
     watch();
     removeEventListener('resize', onSize);
@@ -607,7 +686,26 @@ function lookSheet() {
     sheet(end => h('div.card', {}, h('h3', {}, '보는 모양'), h('p', {}, `테마와 ${W.unit}, 즐겨찾기, 사진은 그대로예요.`),
         h('div.kinds', {}, LOOKS.map(([v, name]) => h('button.kind', { 'aria-pressed': v === now, onclick: () => { next = v; end(); } }, sample(v), h('b', {}, name), h('small', {}, v === now ? '지금 모양' : '')))),
         K.names && nameRow(),
+        K.holdToPick && holdRow(),
         h('div.acts', {}, h('button.plain', { onclick: () => end() }, '닫기')))).then(() => { if (next && next !== now) wear(next); });
+}
+function holdHint() {
+    return S.settings().multiOnHold ? '꾹 누르면 여러 권 선택 · 한 권만 고르면 편집 가능' : '꾹 누르면 편집 · 여러 권은 상단 고르기';
+}
+function holdRow() {
+    const row = h('div.kinds');
+    const update = () => {
+        [...row.children].forEach((button, i) => button.setAttribute('aria-pressed', Boolean(i) === !!S.settings().multiOnHold));
+        const hint = room.querySelector('.hint');
+        if (hint) hint.textContent = holdHint();
+    };
+    ['테마 수정', '여러 권 선택'].forEach((text, i) => row.append(h('button.kind', { onclick: () => {
+        S.settings().multiOnHold = Boolean(i);
+        S.save();
+        update();
+    } }, h('b', {}, text))));
+    update();
+    return h('div.block', {}, h('h4', {}, '책을 꾹 누르면'), row);
 }
 function nameRow() {
     const row = h('div.kinds.letters');
@@ -661,10 +759,12 @@ export async function open(shared) {
     let timer;
     searchBox = h('input', { value: query, placeholder: '이름 찾기', type: 'text', 'aria-label': '테마 이름 찾기', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { query = searchBox.value.trim(); draw(); }, 180); } });
     const picked = f => () => f([...picking]);
-    pickBar = h('div.pickbar', { hidden: true }, h('strong'), h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, `${W.unit}에 넣기`));
+    pickBar = h('div.pickbar', { hidden: true }, h('strong'),
+        K.holdToPick && h('button.plain.edit-one', { onclick: picked(([name]) => detail(name)) }, '편집'),
+        h('button.plain', { onclick: picked(removePicked) }, '지우기'), h('button.plain', { onclick: picked(saveFiles) }, '파일로 받기'), h('button.main', { onclick: picked(shelfSheet) }, `${W.unit}에 넣기`));
     const tab = (v, t) => h('button', { 'data-v': v, onclick: () => { S.view(v); draw(); } }, t);
     room = h('div.room', { role: 'dialog', 'aria-label': W.name },
-        h('div.head', {}, h('h1', {}, W.name, h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: 'up' }), '올리기']), ico('x', '닫기', close)),
+        h('div.head', {}, h('h1', {}, W.name, h('small')), h('button.quiet.picker', { onclick: () => pick(picking ? null : new Set()) }, '고르기'), h('button.main', { onclick: () => chooseFiles('', true, addFiles) }, [h('span', { icon: K.holdToPick ? 'upload' : 'up' }), '올리기']), ico('x', '닫기', close)),
         tools = h('div.tools', {}, h('div.tabs', {}, tab('name', '가나다순'), tab('series', '테마별'), tab('color', '색깔별'), tab('mine', `내 ${W.unit}`)), toneButton(), ico('find', '이름 찾기', () => seek(true), 'plain.seek'), h('label.find', {}, h('span', { icon: 'find' }), searchBox, ico('x', '찾기 닫기', e => { e.preventDefault(); seek(false); }, 'unseek')), h('button.plain.looks', { onclick: lookSheet, title: '보는 모양', 'aria-label': '보는 모양 바꾸기' }, [h('span', { icon: 'look' }), h('b', {}, '모양')])),
         listBox, pickBar);
     room.ondragover = e => e.preventDefault();
@@ -693,7 +793,11 @@ export async function open(shared) {
             if (!changed) return;
             const fresh_ = new Map(S.list().map(t => [t.name, t.look]));
             themes.forEach(t => { t.look = fresh_.get(t.name) || t.look; });
-            draw(true);
+            if (K.windowRows && !tone && ['name','mine'].includes(S.view())) {
+                // Colour discovery cannot move books in these two views.
+                books.forEach(copies => copies.forEach(tint));
+                toneState();
+            } else draw(true);
         }).catch(e => { console.warn('[bookcafe]', e); if (news && host?.isConnected) count.textContent = `${themes.length}개`; });
     } catch (e) { host.remove(); removeEventListener('resize', onSize); document.removeEventListener('keydown', onKey, true); throw e; }
 }
